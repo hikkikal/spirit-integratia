@@ -3,19 +3,18 @@
 namespace App\Support;
 
 /**
- * Menarik data akademik (Personalia + Academia + AcademiaV2) untuk SEMUA dosen yang punya pengajaran pada satu periode,
+ * Menarik data akademik (Academia + AcademiaV2) untuk SEMUA dosen yang punya pengajaran pada satu periode,
  * lalu menyimpan hasil per dosen ke tabel academia_hasil (dilihat halaman Rincian Dosen tanpa memanggil API lagi).
  * Dijalankan sesudah sinkronisasi SISTER berhasil. Tidak pernah melempar, dan tidak pernah mengubah hasil sinkronisasi SISTER.
  * Penyimpanan atomik: bila gagal di tengah jalan, hasil lama tetap utuh.
  *
- * Alur: NIP -> id_sdm (Personalia) -> kelas dosen (distribusi-sks-dosen) -> id kelas (kelas-kuliah, per prodi) -> jadwal per kelas
+ * Alur: id dosen SISTER (= id_sdm Academia) -> kelas dosen (distribusi-sks-dosen) -> id kelas (kelas-kuliah, per prodi) -> jadwal per kelas
  *       (rencana-jadwal, sekali per kelas) -> kalender akademik (AcademiaV2) -> rincian per minggu (Academia::susunMinggu).
  */
 final class SinkronAkademik
 {
-    /** no => [nama, path]; melanjutkan penomoran endpoint SISTER (1-12). */
+    /** no => [nama, path]; melanjutkan penomoran endpoint SISTER (1-12); 13 (Personalia) sudah tidak dipakai. */
     public const ENDPOINT = [
-        13 => ['Pegawai (Personalia)', '/personalia/public/pegawai'],
         14 => ['Distribusi SKS Dosen (Academia)', '/academia/public/distribusi-sks-dosen'],
         15 => ['Kelas Kuliah (Academia)', '/academia/public/kelas-kuliah'],
         16 => ['Rencana Jadwal (Academia)', '/academia/public/rencana-jadwal'],
@@ -110,7 +109,7 @@ final class SinkronAkademik
             return;
         }
         if (in_array($galat['status'], [401, 403], true)) {
-            throw new AkademikGalat('Layanan akademik menolak token (HTTP ' . $galat['status'] . ' pada ' . $galat['path'] . '). Pastikan token atau layanan SSO memiliki scope publicacademia.read dan publicpersonalia.read.');
+            throw new AkademikGalat('Layanan akademik menolak token (HTTP ' . $galat['status'] . ' pada ' . $galat['path'] . '). Pastikan token atau layanan SSO memiliki scope publicacademia.read (dan publicpersonalia.read bila masih dipakai).');
         }
     }
 
@@ -119,29 +118,21 @@ final class SinkronAkademik
         $p = $this->q('SELECT label FROM periode WHERE id_smt = :s', ['s' => $smt])->fetch(\PDO::FETCH_ASSOC);
         $label = $p['label'] ?? $smt;
         $dosen = $this->q('SELECT DISTINCT d.id_dosen, d.nip FROM pengajaran p JOIN dosen d ON d.id_dosen = p.id_dosen WHERE p.id_smt = :s ORDER BY d.id_dosen', ['s' => $smt])->fetchAll(\PDO::FETCH_ASSOC);
+        $maks = (int) ($this->opsi['maks_dosen'] ?? 0);
+        if ($maks > 0 && count($dosen) > $maks) {
+            $dosen = array_slice($dosen, 0, $maks);
+            $this->log("Data akademik: uji coba, dibatasi $maks dosen pertama.");
+        }
         $this->log('Data akademik: ' . count($dosen) . " dosen pada periode $label.");
         if ($dosen === []) {
-            $this->lewati($id, 13, 'Tidak ada dosen dengan pengajaran pada periode ini');
+            $this->lewati($id, 14, 'Tidak ada dosen dengan pengajaran pada periode ini');
             return ['ok' => true, 'dosen' => 0, 'tersimpan' => 0, 'pesan' => null];
         }
         $get = $this->get;
         $contoh = [];
 
-        // 13) NIP -> id_sdm
-        $m = microtime(true);
-        $peg = Academia::ambilSemua($get, '/personalia/public/pegawai', ['kategori_pegawai' => 'pendidik'], 100, 100);
-        $this->periksa($peg['galat']);
-        if ($peg['galat'] !== null) {
-            throw new AkademikGalat('Daftar pegawai gagal diambil (HTTP ' . $peg['galat']['status'] . ').');
-        }
-        $sdm = [];
-        foreach ($peg['baris'] as $b) {
-            if (is_array($b) && ! empty($b['id_sdm']) && ! empty($b['nip'])) {
-                $sdm[Academia::norm((string) $b['nip'])] = (string) $b['id_sdm'];
-            }
-        }
-        $contoh['personalia'] = array_map(fn ($b) => ['id_sdm' => $b['id_sdm'] ?? null], array_slice($peg['baris'], 0, 2));
-        $this->selesaiEp($id, 13, $m, count($peg['baris']));
+        // Catatan: Personalia (NIP -> id_sdm) tidak dipakai lagi. id_sdm Academia sama dengan id dosen SISTER, jadi id SISTER dipakai langsung.
+        //         Nomor endpoint 13 sengaja dikosongkan supaya nomor 14-18 pada log lama tetap berarti sama.
 
         // 14) distribusi SKS per dosen
         $m = microtime(true);
@@ -149,11 +140,7 @@ final class SinkronAkademik
         $tanpaSdm = [];
         $dilewati = 0;
         foreach ($dosen as $d) {
-            $idSdm = $sdm[Academia::norm((string) ($d['nip'] ?? ''))] ?? null;
-            if (! $idSdm) {
-                $tanpaSdm[$d['id_dosen']] = trim((string) ($d['nip'] ?? '')) === '' ? 'Dosen ini belum memiliki NIP di SISTER, sehingga tidak dapat dicocokkan dengan data pegawai.' : 'NIP ' . $d['nip'] . ' tidak ditemukan di data pegawai PNJ.';
-                continue;
-            }
+            $idSdm = (string) $d['id_dosen'];
             $r = Academia::ambilSemua($get, '/academia/public/distribusi-sks-dosen', ['dosen' => $idSdm, 'id_tahun_akademik' => $smt], 100, 20);
             $this->periksa($r['galat']);
             if ($r['galat'] !== null) {
@@ -193,11 +180,29 @@ final class SinkronAkademik
         $m = microtime(true);
         $jadwal = [];
         $gagalJadwal = 0;
+        $unik = [];
+        foreach ($perDosen as $x) {
+            foreach ($x['kelas'] as $k) {
+                if ($k['id_kelas'] !== '') {
+                    $unik[$k['id_kelas']] = true;
+                }
+            }
+        }
+        $totalJadwal = count($unik);
+        $this->log("Data akademik: mengambil jadwal untuk $totalJadwal kelas…");
+        $mulaiJ = microtime(true);
+        $nJ = 0;
         foreach ($perDosen as $x) {
             foreach ($x['kelas'] as $k) {
                 if ($k['id_kelas'] === '' || isset($jadwal[$k['id_kelas']])) {
                     continue;
                 }
+                if ($nJ > 0 && $nJ % 25 === 0) {
+                    $dt = microtime(true) - $mulaiJ;
+                    $sisa = (int) round($dt / $nJ * ($totalJadwal - $nJ) / 60);
+                    $this->log(sprintf('Data akademik: jadwal %d dari %d kelas, %d menit berjalan, sisa sekitar %d menit.', $nJ, $totalJadwal, (int) round($dt / 60), $sisa));
+                }
+                $nJ++;
                 $r = Academia::ambilSemua($get, '/academia/public/rencana-jadwal', ['id_kelas_kuliah' => $k['id_kelas']], 100, 20);
                 $this->periksa($r['galat']);
                 if ($r['galat'] !== null) {
@@ -238,7 +243,7 @@ final class SinkronAkademik
                 $dId = $d['id_dosen'];
                 if (isset($perDosen[$dId])) {
                     $x = $perDosen[$dId];
-                    $susun = Academia::susunMinggu($x['kelas'], $jadwal, $x['sdm'], $kalender);
+                    $susun = Academia::susunMinggu($x['kelas'], $jadwal, $x['sdm'], $kalender, (string) ($d['nip'] ?? ''));
                     $cat = $susun['catatan'];
                     if ($x['kelas'] === []) {
                         $cat[] = 'Data akademik tidak memuat distribusi SKS untuk dosen ini pada periode ' . $label . '.';
