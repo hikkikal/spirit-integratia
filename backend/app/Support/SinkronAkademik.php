@@ -13,12 +13,13 @@ namespace App\Support;
  */
 final class SinkronAkademik
 {
-    /** no => [nama, path]; melanjutkan penomoran endpoint SISTER (1-12); 13 (Personalia) sudah tidak dipakai. */
+    /** no => [nama, path]; melanjutkan penomoran endpoint SISTER (1-12); 13, 19, 20 dipakai SinkronPersonalia. */
     public const ENDPOINT = [
         14 => ['Distribusi SKS Dosen (Academia)', '/academia/public/distribusi-sks-dosen'],
         15 => ['Kelas Kuliah (Academia)', '/academia/public/kelas-kuliah'],
         16 => ['Rencana Jadwal (Academia)', '/academia/public/rencana-jadwal'],
         17 => ['Kalender Akademik (AcademiaV2)', '/academiav2/public/kalender-akademik'],
+        22 => ['Rekap Penghasilan Dosen (Academia)', '/academia/public/rekap-penghasilan-dosen-bydosen'],
     ];
 
     private array $catatEp = [];
@@ -28,6 +29,28 @@ final class SinkronAkademik
     public function __construct(private \PDO $db, private $get, private array $opsi = [])
     {
         $this->db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+    }
+
+    private ?string $idDenyut = null;
+    private float $denyutTerakhir = 0;
+
+    /** Stempel denyut (maks. tiap 10 detik) supaya langkah panjang (ribuan kelas) tidak dianggap macet oleh pemantau status. */
+    private function denyut(): void
+    {
+        $n = microtime(true);
+        if ($this->idDenyut === null || $n - $this->denyutTerakhir < 10) {
+            return;
+        }
+        $this->denyutTerakhir = $n;
+        try {
+            $ada = $this->q(Kueri::SINKRON_DENYUT, ['id' => $this->idDenyut])->rowCount();
+        } catch (\Throwable $e) {
+            return;   // denyut gagal tidak boleh menghentikan sinkronisasi
+        }
+        if ($ada === 0) {
+            // Barisnya sudah ditutup (mis. dihentikan manual): proses ini berhenti sendiri, tidak berjalan liar di belakang.
+            throw new AkademikGalat('Sinkronisasi dihentikan karena barisnya sudah ditutup.');
+        }
     }
 
     private function log(string $m): void
@@ -46,6 +69,11 @@ final class SinkronAkademik
 
     private function catat(?string $id, int $no, string $status, ?float $detik, int $rekord, ?string $ket): void
     {
+        $this->log(match ($status) {
+            'berhasil' => SinkronLog::selesai($no, $rekord, (float) $detik, $ket),
+            'gagal' => SinkronLog::gagal($no, $ket, $detik),
+            default => SinkronLog::dilewati($no, $ket),
+        });
         if ($id === null) {
             return;
         }
@@ -69,15 +97,16 @@ final class SinkronAkademik
     public function jalankan(string $smt, ?string $idSinkron = null): array
     {
         $t0 = microtime(true);
+        $this->idDenyut = $idSinkron;
         try {
             return $this->kerja($smt, $idSinkron, $t0);
         } catch (AkademikGalat $e) {
-            $this->log('Data akademik: GAGAL: ' . $e->getMessage());
+            $this->log('Academia: GAGAL: ' . $e->getMessage());
             $this->tandaiGagal($idSinkron, $e->getMessage());
             return ['ok' => false, 'dosen' => 0, 'tersimpan' => 0, 'pesan' => $e->getMessage()];
         } catch (\Throwable $e) {
             $p = 'Gagal memproses data akademik: ' . mb_substr($e->getMessage(), 0, 250);
-            $this->log('Data akademik: GAGAL: ' . $p);
+            $this->log('Academia: GAGAL: ' . $p);
             $this->tandaiGagal($idSinkron, $p);
             return ['ok' => false, 'dosen' => 0, 'tersimpan' => 0, 'pesan' => $p];
         }
@@ -99,7 +128,6 @@ final class SinkronAkademik
     {
         $this->catatEp[$no] = true;
         $this->catat($id, $no, 'berhasil', microtime(true) - $mulai, $rekord, $ket);
-        $this->log(sprintf('Data akademik: %s selesai, %d rekord, %.1f detik', self::ENDPOINT[$no][0], $rekord, microtime(true) - $mulai));
     }
 
     /** Galat 401/403 = kredensial; lainnya = item dilewati. */
@@ -109,7 +137,7 @@ final class SinkronAkademik
             return;
         }
         if (in_array($galat['status'], [401, 403], true)) {
-            throw new AkademikGalat('Layanan akademik menolak token (HTTP ' . $galat['status'] . ' pada ' . $galat['path'] . '). Pastikan token atau layanan SSO memiliki scope publicacademia.read (dan publicpersonalia.read bila masih dipakai).');
+            throw new AkademikGalat('Layanan akademik menolak token SSO (HTTP ' . $galat['status'] . ' pada ' . $galat['path'] . '). Token sudah habis, atau akun ini belum diizinkan membaca API tersebut. Keluar lalu masuk lagi lewat SSO, kemudian ulangi sinkronisasi.');
         }
     }
 
@@ -117,13 +145,13 @@ final class SinkronAkademik
     {
         $p = $this->q('SELECT label FROM periode WHERE id_smt = :s', ['s' => $smt])->fetch(\PDO::FETCH_ASSOC);
         $label = $p['label'] ?? $smt;
-        $dosen = $this->q('SELECT DISTINCT d.id_dosen, d.nip FROM pengajaran p JOIN dosen d ON d.id_dosen = p.id_dosen WHERE p.id_smt = :s ORDER BY d.id_dosen', ['s' => $smt])->fetchAll(\PDO::FETCH_ASSOC);
+        $dosen = $this->q("SELECT id_dosen, nip FROM dosen WHERE jenis_sdm = 'Dosen' AND status_aktif = 'Aktif' ORDER BY id_dosen")->fetchAll(\PDO::FETCH_ASSOC);
         $maks = (int) ($this->opsi['maks_dosen'] ?? 0);
         if ($maks > 0 && count($dosen) > $maks) {
             $dosen = array_slice($dosen, 0, $maks);
-            $this->log("Data akademik: uji coba, dibatasi $maks dosen pertama.");
+            $this->log("Academia: uji coba, dibatasi $maks dosen pertama.");
         }
-        $this->log('Data akademik: ' . count($dosen) . " dosen pada periode $label.");
+        $this->log('Academia: ' . count($dosen) . " dosen aktif akan diproses untuk periode $label.");
         if ($dosen === []) {
             $this->lewati($id, 14, 'Tidak ada dosen dengan pengajaran pada periode ini');
             return ['ok' => true, 'dosen' => 0, 'tersimpan' => 0, 'pesan' => null];
@@ -131,15 +159,22 @@ final class SinkronAkademik
         $get = $this->get;
         $contoh = [];
 
-        // Catatan: Personalia (NIP -> id_sdm) tidak dipakai lagi. id_sdm Academia sama dengan id dosen SISTER, jadi id SISTER dipakai langsung.
-        //         Nomor endpoint 13 sengaja dikosongkan supaya nomor 14-18 pada log lama tetap berarti sama.
+        // Catatan: id_sdm Academia/Personalia sama dengan id dosen (tabel dosen kini diisi dari Personalia), jadi id dosen dipakai langsung.
 
         // 14) distribusi SKS per dosen
+        $this->log(SinkronLog::mulai(14));
         $m = microtime(true);
+        $nDosen = 0;
+        $totalDosen = count($dosen);
         $perDosen = [];
         $tanpaSdm = [];
         $dilewati = 0;
         foreach ($dosen as $d) {
+            $this->denyut();
+            if ($nDosen > 0 && $nDosen % 25 === 0) {
+                $this->log(SinkronLog::kemajuan('/academia/public/distribusi-sks-dosen', 'dosen', $nDosen, $totalDosen, $m));
+            }
+            $nDosen++;
             $idSdm = (string) $d['id_dosen'];
             $r = Academia::ambilSemua($get, '/academia/public/distribusi-sks-dosen', ['dosen' => $idSdm, 'id_tahun_akademik' => $smt], 100, 20);
             $this->periksa($r['galat']);
@@ -155,6 +190,7 @@ final class SinkronAkademik
         $this->selesaiEp($id, 14, $m, $totalKelas, implode('; ', array_filter([count($tanpaSdm) ? count($tanpaSdm) . ' dosen tidak dapat diproses (tanpa NIP atau tidak ada di data pegawai)' : null])) ?: null);
 
         // 15) id kelas dari kelas-kuliah per program studi
+        $this->log(SinkronLog::mulai(15));
         $m = microtime(true);
         $prodi = [];
         foreach ($perDosen as $x) {
@@ -177,6 +213,7 @@ final class SinkronAkademik
         $this->selesaiEp($id, 15, $m, count($kk), count($prodi) . ' program studi');
 
         // 16) jadwal per kelas (sekali per kelas)
+        $this->log(SinkronLog::mulai(16));
         $m = microtime(true);
         $jadwal = [];
         $gagalJadwal = 0;
@@ -189,18 +226,17 @@ final class SinkronAkademik
             }
         }
         $totalJadwal = count($unik);
-        $this->log("Data akademik: mengambil jadwal untuk $totalJadwal kelas…");
+        $this->log("  /academia/public/rencana-jadwal: $totalJadwal kelas unik akan diambil jadwalnya");
         $mulaiJ = microtime(true);
         $nJ = 0;
         foreach ($perDosen as $x) {
             foreach ($x['kelas'] as $k) {
+                $this->denyut();
                 if ($k['id_kelas'] === '' || isset($jadwal[$k['id_kelas']])) {
                     continue;
                 }
                 if ($nJ > 0 && $nJ % 25 === 0) {
-                    $dt = microtime(true) - $mulaiJ;
-                    $sisa = (int) round($dt / $nJ * ($totalJadwal - $nJ) / 60);
-                    $this->log(sprintf('Data akademik: jadwal %d dari %d kelas, %d menit berjalan, sisa sekitar %d menit.', $nJ, $totalJadwal, (int) round($dt / 60), $sisa));
+                    $this->log(SinkronLog::kemajuan('/academia/public/rencana-jadwal', 'kelas', $nJ, $totalJadwal, $mulaiJ));
                 }
                 $nJ++;
                 $r = Academia::ambilSemua($get, '/academia/public/rencana-jadwal', ['id_kelas_kuliah' => $k['id_kelas']], 100, 20);
@@ -215,23 +251,74 @@ final class SinkronAkademik
         }
         $this->selesaiEp($id, 16, $m, array_sum(array_map('count', $jadwal)), $gagalJadwal > 0 ? "$gagalJadwal kelas dilewati karena jadwalnya tidak dapat diambil" : count($jadwal) . ' kelas');
 
-        // 17) kalender akademik
+        // 17) kalender akademik (AcademiaV2 — kebal 403: bila ditolak scope, dilewati dan minggu dihitung dari tanggal pertemuan)
+        $this->log(SinkronLog::mulai(17));
         $m = microtime(true);
         $kalender = [];
         $catatanKal = null;
         $ta = Academia::ambilSemua($get, '/academiav2/public/tahun-ajaran', ['tahun' => (int) substr($smt, 0, 4)], 50, 3);
-        $this->periksa($ta['galat']);
-        $idTa = Academia::cariTahunAjaran($ta['baris'], $smt);
-        $contoh['tahun_ajaran'] = ['jumlah' => count($ta['baris']), 'contoh' => array_slice($ta['baris'], 0, 3)];
-        if ($idTa) {
-            $kl = Academia::ambilSemua($get, '/academiav2/public/kalender-akademik', ['id_tahun_ajaran' => $idTa], 50, 10);
-            $this->periksa($kl['galat']);
-            $kalender = Academia::kalender($kl['baris']);
-            $contoh['kalender'] = $kl['contoh'];
-        } else {
-            $catatanKal = 'Tahun ajaran ' . $smt . ' tidak ditemukan di data kalender akademik; nomor minggu dihitung dari tanggal pertemuan';
+        if ($ta['galat'] !== null && $ta['galat']['status'] === 401) {
+            $this->periksa($ta['galat']);
         }
-        $this->selesaiEp($id, 17, $m, count($kalender), $catatanKal);
+        if ($ta['galat'] !== null) {
+            $catatanKal = 'Kalender AcademiaV2 tidak tersedia (HTTP ' . $ta['galat']['status'] . '); nomor minggu dihitung otomatis dari tanggal pertemuan';
+            $this->catatEp[17] = true;
+            $this->catat($id, 17, 'dilewati', microtime(true) - $m, 0, $catatanKal);
+        } else {
+            $idTa = Academia::cariTahunAjaran($ta['baris'], $smt);
+            $contoh['tahun_ajaran'] = ['jumlah' => count($ta['baris']), 'contoh' => array_slice($ta['baris'], 0, 3)];
+            if ($idTa) {
+                $kl = Academia::ambilSemua($get, '/academiav2/public/kalender-akademik', ['id_tahun_ajaran' => $idTa], 50, 10);
+                if ($kl['galat'] !== null && $kl['galat']['status'] === 401) {
+                    $this->periksa($kl['galat']);
+                }
+                if ($kl['galat'] !== null) {
+                    $catatanKal = 'Kalender AcademiaV2 ditolak (HTTP ' . $kl['galat']['status'] . '); nomor minggu dihitung dari tanggal pertemuan';
+                } else {
+                    $kalender = Academia::kalender($kl['baris']);
+                    $contoh['kalender'] = $kl['contoh'];
+                }
+            } else {
+                $catatanKal = 'Tahun ajaran ' . $smt . ' tidak ditemukan di data kalender akademik; nomor minggu dihitung dari tanggal pertemuan';
+            }
+            $this->selesaiEp($id, 17, $m, count($kalender), $catatanKal);
+        }
+
+        // 22) rekap penghasilan dosen (data pembayaran Academia; memakai parameter size=100)
+        $this->log(SinkronLog::mulai(22));
+        $m22 = microtime(true);
+        $rekapBayar = [];
+        $galat22 = null;
+        for ($h22 = 1; $h22 <= 40; $h22++) {
+            $r22 = $get('/academia/public/rekap-penghasilan-dosen-bydosen', ['id_tahun_akademik' => $smt, 'page' => $h22, 'size' => 100]);
+            if ($r22['status'] === 401) {
+                $this->periksa(['status' => 401, 'path' => '/academia/public/rekap-penghasilan-dosen-bydosen']);
+            }
+            if ($r22['status'] < 200 || $r22['status'] >= 300) {
+                $galat22 = $r22['status'];
+                break;
+            }
+            $rows22 = Academia::daftar($r22['json']);
+            if ($rows22 === []) {
+                break;
+            }
+            foreach ($rows22 as $row22) {
+                $idDos22 = (string) ($row22['id_sdm'] ?? $row22['id_dosen'] ?? $row22['dosen'] ?? '');
+                if ($idDos22 !== '') {
+                    $rekapBayar[$idDos22][] = $row22;
+                }
+            }
+            $tot22 = Academia::totalHalaman($r22['json']);
+            if (count($rows22) < 100 || ($tot22 !== null && $h22 >= $tot22)) {
+                break;
+            }
+        }
+        if ($galat22 !== null && $rekapBayar === []) {
+            $this->catatEp[22] = true;
+            $this->catat($id, 22, 'dilewati', microtime(true) - $m22, 0, "Rekap penghasilan Academia dilewati (HTTP $galat22)");
+        } else {
+            $this->selesaiEp($id, 22, $m22, count($rekapBayar), count($rekapBayar) . ' dosen dengan data rekap penghasilan');
+        }
 
         // Simpan semua sekaligus (atomik)
         $diambil = date('c');
@@ -262,12 +349,27 @@ final class SinkronAkademik
                           ON CONFLICT (id_dosen, id_smt) DO UPDATE SET data = EXCLUDED.data, diambil = now()', ['d' => $dId, 's' => $smt, 'j' => json_encode($hasil)]);
                 $simpan++;
             }
+            if ($rekapBayar !== []) {
+                $dosenValid = array_flip(array_column($dosen, 'id_dosen'));
+                foreach ($rekapBayar as $dId22 => $list22) {
+                    if (! isset($dosenValid[$dId22])) {
+                        continue;
+                    }
+                    try {
+                        $this->q('INSERT INTO rekap_penghasilan_academia (id_dosen, id_smt, data, diambil) VALUES (CAST(:d AS uuid), :s, CAST(:j AS jsonb), now())
+                                  ON CONFLICT (id_dosen, id_smt) DO UPDATE SET data = EXCLUDED.data, diambil = now()',
+                            ['d' => $dId22, 's' => $smt, 'j' => json_encode($list22, JSON_UNESCAPED_UNICODE)]);
+                    } catch (\Throwable $e) {
+                        // abaikan bila migrasi_13 belum dijalankan
+                    }
+                }
+            }
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
         }
-        $this->log(sprintf('Data akademik: %d dosen tersimpan dalam %d detik.', $simpan, round(microtime(true) - $t0)));
+        $this->log(sprintf('Academia selesai: data %d dosen tersimpan dalam %s.', $simpan, SinkronLog::waktu(microtime(true) - $t0)));
         return ['ok' => true, 'dosen' => count($dosen), 'tersimpan' => $simpan, 'pesan' => null];
     }
 }

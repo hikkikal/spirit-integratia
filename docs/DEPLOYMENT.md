@@ -1,19 +1,21 @@
-# Panduan Build, Migrasi & Deployment Integratia
+# Panduan Build, Migrasi Database & Deployment Integratia
 
-Dokumen ini merangkum langkah *build* produksi, migrasi database PostgreSQL, konfigurasi server, penjadwalan sinkronisasi, serta prosedur *rollback* untuk proyek Integratia.
+## 1. Prasyarat Server Produksi
 
-## 1. Spesifikasi Lingkungan Produksi
-
-- **Web Server:** Nginx + PHP-FPM 8.3+ *(jangan gunakan `php artisan serve` di produksi karena sinkronisasi SISTER ratusan dosen memakan waktu beberapa menit dan dapat terputus)*
-- **PHP Extensions:** `pdo_pgsql`, `pgsql`, `mbstring`, `openssl`, `xml`, `curl`, `fileinfo`
-- **Batas Upload PHP (`php.ini`):**
+- **Web Server:** Nginx + PHP-FPM 8.3+ *(jangan jalankan `php artisan serve` di produksi karena sinkronisasi penuh ratusan dosen berjalan di proses latar belakang)*
+- **Ekstensi PHP Wajib:** `pdo_pgsql`, `pgsql`, `zip`, `fileinfo`, `curl`, `mbstring`, `openssl`, `xml`
+- **Konfigurasi `php.ini`:**
   ```ini
+  extension=pdo_pgsql
+  extension=pgsql
+  extension=zip
+  extension=fileinfo
   upload_max_filesize = 20M
   post_max_size = 25M
   max_execution_time = 300
   ```
 - **Database:** PostgreSQL 14+
-- **Node.js:** 20+ (hanya diperlukan saat proses *build* aset frontend)
+- **Jaringan:** Server backend harus dapat menjangkau jaringan internal PNJ (`dev-id.pnj.ac.id` / `id.pnj.ac.id`, `dev-api.pnj.ac.id` / `api.pnj.ac.id`, dan host SISTER).
 
 ## 2. Build Frontend Produksi
 
@@ -23,102 +25,75 @@ Dokumen ini merangkum langkah *build* produksi, migrasi database PostgreSQL, kon
    VITE_USE_MOCK=false
    VITE_API_URL=https://api-integratia.pnj.ac.id
    ```
-2. Jalankan *build*:
+2. Build aset statis:
    ```bash
    cd frontend
    npm ci
    npm run build
    ```
-3. Hasil *build* berada di `frontend/dist/`. Sajikan folder ini melalui Nginx dengan *fallback* SPA:
+3. Sajikan folder `frontend/dist/` di Nginx dengan *fallback* SPA:
    ```nginx
    location / {
        try_files $uri $uri/ /index.html;
    }
    ```
 
-## 3. Konfigurasi Backend Produksi
+## 3. Setup Backend Produksi
 
-1. Pasang dependensi tanpa paket *dev*:
-   ```bash
-   cd backend
-   composer install --no-dev --optimize-autoloader
-   ```
-2. Pastikan nilai produksi di `backend/.env`:
-   ```env
-   APP_ENV=production
-   APP_DEBUG=false
-   LOGIN_LOKAL=false
-   OIDC_VERIFY_TLS=true
-   OIDC_LOG_CLAIMS=false
-   ACADEMIA_VERIFY_TLS=true
-   SANCTUM_STATEFUL_DOMAINS=integratia.pnj.ac.id
-   SESSION_DOMAIN=.pnj.ac.id
-   ```
-3. Pastikan direktori storage dapat ditulis oleh user PHP-FPM (`www-data`), terutama `storage/app/perdir/` dan `storage/logs/`.
-4. Optimalkan cache Laravel:
-   ```bash
-   php artisan config:cache
-   php artisan route:cache
-   ```
-
-## 4. Alur Migrasi Database PostgreSQL
-
-> **Penting:** Jangan pernah menjalankan `php artisan migrate`. Seluruh skema dikelola melalui berkas SQL di folder `db/`.
-
-### Instalasi Baru (Database Kosong)
 ```bash
-createdb integratia
-export PGCLIENTENCODING=UTF8
-psql -U postgres -h 127.0.0.1 -d integratia -f integratia.sql
-psql -U postgres -h 127.0.0.1 -d integratia -f db/seed.sql
+cd backend
+composer install --no-dev --optimize-autoloader
+php artisan config:cache
+php artisan route:cache
 ```
-*(Atau jalankan `db/schema.sql` diikuti `db/migrasi_3.sql` s.d. `db/migrasi_10.sql` dan `db/seed.sql`.)*
+
+Pastikan variabel keamanan produksi di `backend/.env`:
+```env
+APP_ENV=production
+APP_DEBUG=false
+LOGIN_LOKAL=false
+OIDC_VERIFY_TLS=true
+OIDC_LOG_CLAIMS=false
+ACADEMIA_VERIFY_TLS=true
+CACHE_STORE=file
+SESSION_DRIVER=file
+```
+Pastikan user PHP-FPM (`www-data`) memiliki izin tulis ke `backend/storage/logs/`, `backend/storage/framework/`, dan `backend/storage/app/perdir/`.
+
+## 4. Alur Database PostgreSQL
+
+> **Penting:** Jangan pernah menjalankan `php artisan migrate`.
 
 ### Pembaruan Database yang Sudah Berjalan
-1. **Wajib backup sebelum migrasi:**
+1. Backup terlebih dahulu:
    ```bash
    pg_dump -U postgres -h 127.0.0.1 -Fc integratia > backup_integratia_$(date +%Y%m%d_%H%M).dump
    ```
-2. Jalankan **hanya** file migrasi baru secara berurutan (contoh `migrasi_9.sql` & `migrasi_10.sql`), bukan `schema.sql` atau `seed.sql`.
-3. Jika migrasi mengubah status BKD atau tarif, hitung ulang honor periode aktif lewat CLI:
+2. Jalankan skrip penyelarasan skema lengkap hingga migrasi 14 (`db/integratia_db.sql`):
    ```bash
-   php artisan honor:hitung 20251
+   export PGCLIENTENCODING=UTF8
+   psql -U postgres -h 127.0.0.1 -d integratia -f db/integratia_db.sql
    ```
+   *(Skrip ini idempoten, aman dijalankan di HeidiSQL maupun `psql`, dan tidak menghapus data pengguna atau hasil sinkronisasi.)*
 
-## 5. Penjadwalan Sinkronisasi (Cron)
+### Instalasi Database Kosong (Dari Nol)
+Untuk server baru dengan database kosong, muat skema dasar + `seed.sql` terlebih dahulu, lalu jalankan `db/integratia_db.sql` untuk menyelaraskan seluruh tabel, fungsi, dan 13 *view* terbaru.
 
-Aktifkan scheduler Laravel di crontab server agar sinkronisasi harian berjalan otomatis:
-```cron
-* * * * * cd /var/www/integratia/backend && php artisan schedule:run >> /dev/null 2>&1
-```
+## 5. Operasional Sinkronisasi & Penjadwalan
 
-Perintah operasional manual yang tersedia:
-- `php artisan sinkron:sister [id_smt] [--id-sdm=UUID] [--maks=N]` — Tarik data SISTER secara atomik.
-- `php artisan sinkron:akademik` — Tarik & simpan cache pertemuan Open API PNJ (Academia).
-- `php artisan honor:hitung [id_smt]` — Hitung ulang honor pengajaran & non-pengajaran dari data DB.
-- `php artisan akademik:jelajah` — Eksplorasi endpoint Open API Academia/AcademiaV2 (hanya dari jaringan PNJ).
-- `php artisan integratia:atur-password <username>` — Atur password akun lokal (min. 12 karakter).
+- **Sinkronisasi Penuh (Personalia + Academia + SISTER + Hitung Honor):** Dijalankan melalui tombol **Sinkronisasi Data** oleh Admin Input yang login lewat **SSO PNJ** (minimal sisa sesi token 10 menit).
+- **Hitung Ulang CLI (tanpa menarik ulang API):**
+  ```bash
+  php artisan honor:hitung 20252
+  ```
+- **Log Proses Latar:** Pantau `backend/storage/logs/sinkron.log`, `sinkron_keluar.log`, dan `sinkron_galat.log`.
 
 ## 6. Prosedur Rollback
 
-Jika rilis mengalami kendala kritis di produksi:
-
-1. **Aktifkan mode pemeliharaan:**
-   ```bash
-   cd backend && php artisan down
-   ```
-2. **Kembalikan kode ke commit/tag stabil sebelumnya:**
-   ```bash
-   git checkout <tag-stabil-sebelumnya>
-   composer install --no-dev --optimize-autoloader
-   php artisan config:cache && php artisan route:cache
-   ```
-   *(Bangun ulang `frontend/dist` jika ada perubahan frontend.)*
-3. **Pulihkan database (hanya jika terjadi perubahan skema/data yang rusak):**
+1. Aktifkan mode pemeliharaan: `cd backend && php artisan down`
+2. Kembalikan kode ke commit/tag stabil sebelumnya: `git checkout <tag-stabil>` lalu `php artisan config:cache && php artisan route:cache`.
+3. Jika perlu memulihkan database:
    ```bash
    pg_restore -U postgres -h 127.0.0.1 --clean --if-exists -d integratia backup_integratia_YYYYMMDD_HHMM.dump
    ```
-4. **Aktifkan kembali aplikasi:**
-   ```bash
-   php artisan up
-   ```
+4. Aktifkan kembali layanan: `php artisan up`

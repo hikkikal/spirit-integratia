@@ -1,105 +1,101 @@
-# Integratia
+# Integratia – Backend API
 
-Sistem Integrasi & Perhitungan Honor Dosen untuk lingkungan Politeknik Negeri Jakarta (PNJ). Integratia menghubungkan data akademik dosen dari **SISTER** dan **Open API PNJ (Academia)**, menghitung honor pengajaran maupun non-pengajaran berdasarkan tarif **SBM Internal 23/2026** dan dokumen **Perdir**, serta menyediakan alur verifikasi, koreksi beralasan, audit log, hingga ekspor laporan resmi.
+REST API berbasis **Laravel 13 (PHP 8.3+)** dan **Laravel Sanctum 4** (sesi cookie stateful) dengan lapisan kueri PostgreSQL terpusat (`app/Support/Kueri.php`) dan formatter respons (`app/Support/Bentuk.php`).
 
-> **Status Pengembangan:** ~70% (Arsitektur inti, autentikasi OIDC, sinkronisasi SISTER atomik, integrasi Academia, mesin hitung honor pengajaran & non-pengajaran, serta 5 peran pengguna sudah berjalan.)
+## Prasyarat PHP & Ekstensi
 
-## Struktur Proyek
+Pastikan ekstensi berikut aktif di `php.ini` yang dipakai server (`php --ini`):
+- `pdo_pgsql`, `pgsql` (koneksi PostgreSQL)
+- `zip` (wajib untuk ekspor laporan Excel `.xlsx` via `ZipArchive`)
+- `fileinfo` (validasi MIME unggahan Perdir PDF)
+- `curl`, `mbstring`, `openssl`, `xml`
 
-```text
-integratia/
-├── backend/        # REST API Laravel 13 (PHP 8.3+), Sanctum, mesin hitung honor & sinkronisasi
-├── frontend/       # SPA Vue 3 + Vite 6 + Vue Router 4
-├── db/             # Skema PostgreSQL (schema.sql, seed.sql, migrasi_3.sql – migrasi_8.sql)
-└── .gitignore
+Pengaturan unggahan `php.ini`:
+```ini
+upload_max_filesize = 20M
+post_max_size = 25M
+max_execution_time = 300
 ```
 
-Dokumentasi detail per bagian:
-- [Dokumentasi Backend (backend/README.md)](https://www.google.com/search?q=./backend/README.md)
-- [Dokumentasi Frontend (frontend/README.md)](https://www.google.com/search?q=./frontend/README.md)
+## Konfigurasi `.env`
 
-## Fitur Utama & Peran Pengguna
+Salin `.env.example` menjadi `.env`, jalankan `php artisan key:generate`, lalu sesuaikan variabel berikut (jangan pernah commit `.env`):
 
-Integratia mendukung **multi-role** dengan mekanisme **Ganti Akun/Peran** yang divalidasi di sisi server:
+```env
+APP_ENV=local
+APP_URL=http://localhost:8000
 
-| Peran | Cakupan Fitur |
-| :--- | :--- |
-| **Dosen** | Dashboard pribadi, rincian kelas ajar, pertemuan mingguan (Academia), detail & riwayat honor, kegiatan non-pengajaran, profil |
-| **Keuangan** | Dashboard ringkasan, data honor dosen, hitung ulang honor, verifikasi pengajaran & non-pengajaran, koreksi manual beralasan, tarif & ketentuan, ekspor laporan (XLSX & PDF) |
-| **Pimpinan** | Akses pemantauan (baca-saja) untuk dashboard, data honor, pertemuan, non-pengajaran, tarif, dan laporan |
-| **Admin Input** | Sinkronisasi data SISTER & Academia beserta log rinci, pemeriksaan & koreksi data tarikan, Master Tarif (pengajaran & non-pengajaran SBM 23/2026), pengelolaan dokumen Perdir PDF (storage privat maks. 20 MB), ekspor laporan |
-| **Admin Super** | Manajemen pengguna (aktif/nonaktif, kelola multi-role dengan aturan pengaman) dan pemantauan Audit Log Aktivitas |
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=integratia
+DB_USERNAME=postgres
+DB_PASSWORD=
 
-## Tech Stack
+SESSION_DRIVER=file
+SESSION_DOMAIN=localhost
+CACHE_STORE=file
+QUEUE_CONNECTION=sync
+SANCTUM_STATEFUL_DOMAINS=localhost:8081
 
-- **Frontend:** Vue 3 (`^3.5`), Vue Router 4, Vite 6
-- **Backend:** Laravel 13, PHP 8.3+, Laravel Sanctum 4 (cookie/session stateful)
-- **Database:** PostgreSQL (dikelola via `db/schema.sql` dan file migrasi SQL)
-- **Integrasi Eksternal:** SSO PNJ (OpenID Connect — Authorization Code + PKCE), API SISTER (10 endpoint atomik), Open API PNJ (Academia)
+# Autentikasi lokal (set false di produksi jika hanya memakai SSO)
+LOGIN_LOKAL=true
 
-## Ringkasan Aturan Perhitungan Honor
+# SSO PNJ (OpenID Connect: Authorization Code + PKCE)
+OIDC_ISSUER=https://dev-id.pnj.ac.id/cas/oidc
+OIDC_CLIENT_ID=
+OIDC_CLIENT_SECRET=
+OIDC_REDIRECT_URI=http://localhost:8081/auth/callback
+OIDC_SCOPES="openid profile email publicacademia.read publicpersonalia.read"
+OIDC_VERIFY_TLS=true
 
-- **Honor Pengajaran (`HitungHonor`):** Menggunakan aritmetika bilangan bulat (SKS ×100, pajak basis point) dan pembulatan *half-up*. SKS wajib default 12 dipenuhi kelas Reguler terlebih dahulu lalu kelas Kerja Sama (`pola_kelas_kerja_sama`). 6 SKS lebih pertama dibayar 100%, 4 SKS berikutnya 50%, sisanya 0%.
-- **Honor Non-Pengajaran (`HitungNonPengajaran`):** Mengacu pada 9 baris tarif **SBM Internal 23/2026** (Golongan IV & III). Rumus `tarif × jumlah mahasiswa × proporsi` (Skripsi/TA >1 pembimbing: utama 60%, pendamping 40%). Hanya status BKD **Beban lebih** yang dibayar.
-- **Pajak PPh 21 & Verifikasi:** Potongan PPh mengikuti tabel `pengaturan_pajak` (Golongan III: 5%, Golongan IV: 15%). Data yang sudah berstatus **terverifikasi** atau pada periode **terkunci** tidak berubah saat hitung ulang.
+# SISTER (kosongkan SISTER_BASE_URL untuk mode simulasi)
+SISTER_BASE_URL=
+SISTER_USERNAME=
+SISTER_PASSWORD=
+SISTER_ID_PENGGUNA=
 
-## Prasyarat
+# Open API PNJ (menggunakan access token SSO pengguna yang sedang login)
+PNJ_API_URL=https://dev-api.pnj.ac.id
+ACADEMIA_SISA_TOKEN=600
+ACADEMIA_VERIFY_TLS=true
+```
 
-- PHP 8.3+ dengan ekstensi `pdo_pgsql`, `pgsql`, `mbstring`, `openssl`, `xml`, `curl`, `fileinfo`
-- Composer
-- Node.js 20+ & npm
-- PostgreSQL 14+
+> **Catatan:** Jangan jalankan `php artisan migrate`. Skema database dikelola di folder `../db/`.
 
-## Menjalankan Proyek Secara Lokal
+## Arsitektur Modul (`app/Support/`)
 
-### 1. Siapkan Database PostgreSQL
-Buat database `integratia`, lalu muat skema dan data awal (jangan jalankan `php artisan migrate`):
+- **`SinkronPersonalia.php`** — Menarik jurusan/prodi (`/academia/public/jurusan`, `/program-studi`), tarif honor (`/personalia/public/ref/tarif-honor`), referensi jabatan struktural DT/DS (`/personalia/public/ref/jabstruk`), serta daftar & detail pegawai pendidik (`/personalia/public/pegawai`) beserta pencatatan `riwayat_kepegawaian`.
+- **`SinkronAkademik.php`** — Menarik distribusi SKS (`/academia/public/distribusi-sks-dosen`), kelas kuliah, rencana jadwal, kalender akademik (kebal 403), dan rekap penghasilan (`/academia/public/rekap-penghasilan-dosen-bydosen`) untuk seluruh dosen aktif dari Personalia.
+- **`SinkronSister.php`** — Menarik validasi beban lebih BKD (`/bkd/ajar`, `/bkd/laporan_akhir_bkd`) dan kelebihan non-pengajaran (`/bimbingan_mahasiswa`, `/pengujian_mahasiswa`, `/bkd/tunjang`). Endpoint pengajaran, tugas tambahan, dan jabfung SISTER otomatis dilewati.
+- **`SinkronLog.php`** — Format log seragam 22 endpoint terurut (`URUTAN`: Personalia → Academia → SISTER → Hitung Honor).
+- **`TokenSso.php`** — Menitipkan access token SSO terenkripsi melalui cache (dibaca sekali) ke proses sinkronisasi latar belakang.
+- **`HonorMinggu.php`, `HitungHonor.php`, `HitungNonPengajaran.php`** — Mesin perhitungan honor mingguan (tarif Personalia + riwayat tanggal acuan Senin) dan non-pengajaran SBM 23/2026.
+- **`Oidc.php` & `SsoPencocok.php`** — Alur OIDC PKCE dan pengikatan identitas permanen `sso_sub`.
+- **`Ekspor/Xlsx.php` & `Ekspor/Pdf.php`** — Pembuat laporan Excel (memakai `ZipArchive` murni tanpa library berat) dan PDF.
+
+## Perintah Artisan CLI
 
 ```bash
-createdb integratia
-export PGCLIENTENCODING=UTF8
-psql -U postgres -h 127.0.0.1 -d integratia -f db/schema.sql
-psql -U postgres -h 127.0.0.1 -d integratia -f db/seed.sql
+# Sinkronisasi SISTER manual (memakai daftar dosen Personalia yang sudah ada di DB)
+php artisan sinkron:sister [20252] [--id-sdm=UUID] [--maks=3]
+
+# Hitung ulang honor pengajaran mingguan & non-pengajaran dari data DB
+php artisan honor:hitung [20252]
+
+# Mengatur password akun lokal (minimal 12 karakter)
+php artisan integratia:atur-password <username>
+
+# Pengelolaan pola kelas kerja sama
+php artisan pola-kelas:cek
 ```
 
-*(Untuk database lama yang diperbarui bertahap, jalankan `db/migrasi_3.sql` hingga `db/migrasi_8.sql` sesuai urutan.)*
+> **Catatan Token SSO:** Karena Open API Personalia & Academia memakai access token SSO pengguna yang sedang login, sinkronisasi lengkap (Personalia + Academia + SISTER + Hitung Honor) dijalankan lewat tombol **Sinkronisasi Data** di aplikasi setelah login via SSO PNJ.
 
-### 2. Jalankan Backend
+## Pengujian (`uji/`)
+
 ```bash
-cd backend
-cp .env.example .env
-composer install
-php artisan key:generate
-# Sesuaikan konfigurasi DB PostgreSQL, CORS/Sanctum, OIDC, SISTER, dan Academia di .env
-php artisan serve
+PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=... php uji/uji_kueri.php
+php uji/uji_hitung.php
+php uji/uji_pola.php
 ```
-Backend berjalan di `http://localhost:8000`.
-
-### 3. Jalankan Frontend
-```bash
-cd frontend
-cp .env.example .env.local
-npm install
-npm run dev -- --port 8081
-```
-Frontend berjalan di `http://localhost:8081`.
-
-## Status & Sisa Pengembangan (~30%)
-
-**Sudah Berjalan:**
-- Autentikasi SSO PNJ (OIDC PKCE dengan `sso_sub`), login lokal (`bcrypt` + rate limit), dan dev login.
-- Sinkronisasi SISTER atomik (10 endpoint + mode simulasi + CLI `sinkron:sister`).
-- Pengambilan data pertemuan mingguan Academia (cache JSONB `academia_hasil` + CLI `sinkron:akademik`).
-- Perhitungan honor pengajaran & non-pengajaran (SBM 23/2026), verifikasi, koreksi manual beralasan, master tarif, dokumen Perdir privat, audit log, dan ekspor XLSX/PDF.
-
-**Sisa Pekerjaan:**
-- Fitur **Kunci Periode** (*lock period*) penuh dari sisi UI & alur tutup buku.
-- Penggabungan tahap sinkronisasi **Academia** ke dalam alur satu tombol sinkronisasi bersama SISTER.
-- Penarikan data **PKL/Magang** dan **Pembimbing Akademik** (menunggu ketersediaan endpoint SISTER).
-- Penyesuaian tarif kelas Kerja Sama per mitra & konfirmasi aturan SKS wajib khusus.
-- Pengujian end-to-end produksi pada lingkungan Nginx + PHP-FPM dan pemisahan tampilan khusus Pimpinan/Admin jika diperlukan.
-
-## Keamanan
-
-- **Jangan pernah commit** file `.env`, `.env.local`, data mentah SISTER, maupun dokumen Perdir privat ke Git.
-- Pastikan `APP_ENV=production`, `APP_DEBUG=false`, dan `LOGIN_LOKAL=false` (jika hanya memakai SSO) saat rilis ke server produksi.

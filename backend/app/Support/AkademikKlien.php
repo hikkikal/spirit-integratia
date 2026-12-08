@@ -8,11 +8,10 @@ final class AkademikGalat extends \RuntimeException
 }
 
 /**
- * Klien HTTP untuk Open API PNJ (Personalia, Academia, AcademiaV2), hanya baca. Murni PHP + curl, tanpa Laravel,
- * dan berjalan di proses sinkronisasi latar belakang (tidak ada sesi pengguna), jadi kredensialnya dari .env:
- *   1) ACADEMIA_TOKEN                       token tetap dari TIK, dipakai apa adanya; atau
- *   2) ACADEMIA_CLIENT_CREDENTIALS=true     token diminta otomatis (client_id + client_secret), diperbarui sendiri bila habis.
- * 401 pada mode 2: minta token baru satu kali lalu ulangi. 0/429/5xx: ulangi beberapa kali. 4xx lain dikembalikan ke pemanggil.
+ * Klien HTTP untuk Open API PNJ (Personalia, Academia, AcademiaV2), hanya baca. Murni PHP + curl, tanpa Laravel.
+ * Memakai access token SSO milik pengguna yang menekan tombol sinkronisasi (dikirim ke proses latar lewat TokenSso), jadi tidak ada
+ * token tetap atau rahasia klien di sini. Token habis (401) tidak diulang: pemanggil menampilkan pesan agar pengguna masuk lagi.
+ * 0/429/5xx: diulang beberapa kali. 4xx lain dikembalikan ke pemanggil.
  */
 final class AkademikKlien
 {
@@ -22,7 +21,7 @@ final class AkademikKlien
     private $transport;
 
     /**
-     * @param array{url:string,token?:?string,client_id?:?string,client_secret?:?string,client_credentials?:bool,token_url?:string,scope?:string,verify_tls?:bool,timeout?:int,ulang?:int,jeda_ulang?:float,jeda_ms?:int} $cfg
+     * @param array{url:string,token?:?string,verify_tls?:bool,timeout?:int,ulang?:int,jeda_ulang?:float,jeda_ms?:int} $cfg
      * @param callable|null $transport fn(string $metode, string $url, array $header, ?string $badan, int $timeout, bool $verifikasi): array{0:int,1:string}; kode 0 = tidak ada balasan
      */
     public function __construct(private array $cfg, ?callable $transport = null)
@@ -30,13 +29,10 @@ final class AkademikKlien
         $this->transport = $transport ?? [self::class, 'curl'];
     }
 
-    /** Ada kredensial yang bisa dipakai tanpa pengguna? */
+    /** Ada token yang bisa dipakai? */
     public static function siap(array $cfg): bool
     {
-        if (trim((string) ($cfg['token'] ?? '')) !== '') {
-            return true;
-        }
-        return ! empty($cfg['client_credentials']) && trim((string) ($cfg['client_id'] ?? '')) !== '' && trim((string) ($cfg['client_secret'] ?? '')) !== '';
+        return trim((string) ($cfg['token'] ?? '')) !== '';
     }
 
     public static function curl(string $metode, string $url, array $header, ?string $badan, int $timeout, bool $verifikasi = true): array
@@ -69,39 +65,11 @@ final class AkademikKlien
 
     private function ambilToken(): string
     {
-        $tetap = trim((string) $this->nilai('token', ''));
-        if ($tetap !== '') {
-            return $tetap;
+        $t = trim((string) $this->nilai('token', ''));
+        if ($t === '') {
+            throw new AkademikGalat('Token SSO tidak tersedia. Jalankan sinkronisasi dari tombol Sinkronisasi Data setelah masuk lewat SSO.');
         }
-        if (! self::siap($this->cfg)) {
-            throw new AkademikGalat('Kredensial data akademik belum diisi: isi ACADEMIA_TOKEN, atau ACADEMIA_CLIENT_CREDENTIALS=true beserta client id dan secret, di berkas .env.');
-        }
-        // Otentikasi klien: 'basic' (bawaan, header Authorization) atau 'post' (client_id/client_secret di badan), sesuai pengaturan layanan di SSO.
-        $post = strtolower((string) $this->nilai('token_auth', 'basic')) === 'post';
-        $badan = ['grant_type' => 'client_credentials'];
-        $scope = trim((string) $this->nilai('scope', ''));
-        if ($scope !== '') {
-            $badan['scope'] = $scope;
-        }
-        $header = ['Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json'];
-        if ($post) {
-            $badan += ['client_id' => $this->cfg['client_id'], 'client_secret' => $this->cfg['client_secret']];
-        } else {
-            $header['Authorization'] = 'Basic ' . base64_encode($this->cfg['client_id'] . ':' . $this->cfg['client_secret']);
-        }
-        [$st, $isi] = ($this->transport)('POST', (string) $this->nilai('token_url', ''), $header, http_build_query($badan),
-            (int) $this->nilai('timeout', 30), (bool) $this->nilai('verify_tls', true));
-        if ($st === 0) {
-            throw new AkademikGalat('Server SSO PNJ tidak terjangkau. Pastikan server berada di jaringan PNJ atau VPN.');
-        }
-        $d = json_decode($isi, true);
-        if ($st !== 200 || ! is_array($d) || ! is_string($d['access_token'] ?? null) || $d['access_token'] === '') {
-            // Kode galat dari SSO (mis. invalid_scope, unauthorized_client) ikut ditampilkan; tidak berisi rahasia.
-            $kode = is_array($d) ? trim((string) ($d['error'] ?? '') . ' ' . (string) ($d['error_description'] ?? '')) : '';
-            $kode = $kode !== '' ? ' SSO menjawab: ' . mb_substr(preg_replace('/[^\x20-\x7E]/', '', $kode), 0, 200) . '.' : '';
-            throw new AkademikGalat("Gagal meminta token data akademik (HTTP $st).$kode Kemungkinan grant client_credentials atau scope belum diaktifkan TIK untuk layanan ini.");
-        }
-        return $d['access_token'];
+        return $t;
     }
 
     /** @return array{status:int,json:mixed} */
@@ -110,19 +78,12 @@ final class AkademikKlien
         $url = rtrim((string) $this->nilai('url', ''), '/') . $path . ($query ? '?' . http_build_query($query) : '');
         $ulang = (int) $this->nilai('ulang', 3);
         $coba = 0;
-        $tokenBaru = false;
         while (true) {
             $coba++;
             $this->token ??= $this->ambilToken();
             [$st, $isi] = ($this->transport)('GET', $url, ['Authorization' => 'Bearer ' . $this->token, 'Accept' => 'application/json'],
                 null, (int) $this->nilai('timeout', 30), (bool) $this->nilai('verify_tls', true));
             $this->panggilan++;
-            if ($st === 401 && ! $tokenBaru && trim((string) $this->nilai('token', '')) === '') {
-                $tokenBaru = true;
-                $this->token = null;
-                $coba--;
-                continue;
-            }
             if ($st === 0 || $st === 429 || $st >= 500) {
                 if ($coba > $ulang) {
                     if ($st === 0) {

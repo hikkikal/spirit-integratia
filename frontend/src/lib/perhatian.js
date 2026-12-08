@@ -4,7 +4,7 @@ export const LABEL_CEK = {
   p_sementara: 'Pengajaran: memakai tarif sementara',
   p_tugas: 'Pengajaran: tugas tambahan belum dipetakan',
   p_golongan: 'Pengajaran: golongan belum diketahui',
-  p_jabatan: 'Pengajaran: jabatan fungsional belum diketahui',
+  p_jabatan: 'Pengajaran: jabatan belum diketahui, tarif belum bisa dipilih (cek data pegawai di Personalia)',
   np_tarif: 'Non-pengajaran: belum punya tarif SBM',
   np_golongan: 'Non-pengajaran: golongan belum diketahui',
   np_mhs: 'Non-pengajaran: jumlah mahasiswa tidak lazim',

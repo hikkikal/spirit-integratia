@@ -75,7 +75,20 @@ final class Kueri
         FROM v_data_honor WHERE id_smt = :smt";
     public const DATA_HONOR = "SELECT id_dosen, nama, jabatan, golongan, jurusan, sks_wajib, sks_terlaksana, sks_lebih, bruto, pajak, netto, status_verifikasi, simpulan, catatan
         FROM v_data_honor WHERE id_smt = :smt AND (:jur1 = '' OR jurusan = :jur2) AND (:q1 = '' OR nama ILIKE '%' || :q2 || '%')
+        AND (:semua = 1 OR jabatan IS NOT NULL OR bruto > 0)
         ORDER BY nama";
+    public const DATA_HONOR_TANPA_JABATAN = "SELECT count(*)::int AS n FROM v_data_honor WHERE id_smt = :smt AND jabatan IS NULL AND bruto = 0";
+    public const MINGGU_SEMUA = "SELECT minggu, dari::text AS dari, sampai::text AS sampai, sks::text AS sks, sks_wajib::text AS sks_wajib, sks_lebih::text AS sks_lebih,
+        sks_100::text AS sks_100, sks_50::text AS sks_50, sks_0::text AS sks_0, jabfung, golongan, bruto, pajak, netto, catatan
+        FROM honor_minggu WHERE id_dosen = :id AND id_smt = :smt ORDER BY minggu";
+    public const MINGGU_SATU = "SELECT minggu, dari::text AS dari, sampai::text AS sampai, sks::text AS sks, sks_wajib::text AS sks_wajib, sks_lebih::text AS sks_lebih,
+        sks_100::text AS sks_100, sks_50::text AS sks_50, sks_0::text AS sks_0, jabfung, golongan, pph::text AS pph, bruto, pajak, netto, catatan
+        FROM honor_minggu WHERE id_dosen = :id AND id_smt = :smt AND minggu = :minggu";
+    public const MINGGU_KELAS = "SELECT k.urutan AS no, k.mata_kuliah AS mk, k.kelas, coalesce(k.jenis_kelas, '-') AS jenis_kelas, k.sks_kelas, k.sks_wajib_terpakai,
+        k.sks_100, k.sks_50, k.sks_0, k.tarif_per_sks, k.bruto, k.pajak, k.netto,
+        (SELECT pg.program_studi FROM pengajaran pg WHERE pg.id_dosen = k.id_dosen AND pg.id_smt = k.id_smt AND pg.mata_kuliah = k.mata_kuliah AND pg.kelas = k.kelas LIMIT 1) AS prodi,
+        (SELECT pg.jenjang_pendidikan FROM pengajaran pg WHERE pg.id_dosen = k.id_dosen AND pg.id_smt = k.id_smt AND pg.mata_kuliah = k.mata_kuliah AND pg.kelas = k.kelas LIMIT 1) AS jenjang
+        FROM honor_minggu_kelas k WHERE k.id_dosen = :id AND k.id_smt = :smt AND k.minggu = :minggu ORDER BY k.urutan";
     public const VERIFIKASI = "UPDATE perhitungan SET status_verifikasi = 'terverifikasi', diverifikasi_oleh = :pengguna, diverifikasi_pada = now()
         WHERE id_dosen = :id AND id_smt = :smt AND status_verifikasi IN ('draf', 'disesuaikan')";
     public const LOG = "INSERT INTO log_aktivitas (pelaku, aksi, objek, peran, status) VALUES (:pelaku, :aksi, :objek, :peran, :status)";
@@ -85,7 +98,7 @@ final class Kueri
         WHERE s.status <> 'berjalan' ORDER BY s.mulai DESC LIMIT 1";
     public const SINKRON_RIWAYAT = "SELECT id_sinkron, mulai, status FROM sinkronisasi WHERE status <> 'berjalan' ORDER BY mulai DESC LIMIT 50";
     public const SINKRON_BERJALAN = "SELECT s.id_sinkron, s.simulasi_gagal, s.mode, s.tahap, s.endpoint_total,
-        (SELECT count(*) FROM sinkronisasi_endpoint e WHERE e.id_sinkron = s.id_sinkron)::int AS ep_selesai,
+        (SELECT count(*) FROM sinkronisasi_endpoint e WHERE e.id_sinkron = s.id_sinkron AND e.no <= 12)::int AS ep_selesai,
         EXTRACT(EPOCH FROM (now() - s.mulai))::float AS lewat,
         EXTRACT(EPOCH FROM (now() - coalesce(s.terakhir_aktif, s.mulai)))::float AS diam FROM sinkronisasi s WHERE s.status = 'berjalan'";
     public const SINKRON_DENYUT = "UPDATE sinkronisasi SET terakhir_aktif = now() WHERE id_sinkron = CAST(:id AS uuid) AND status = 'berjalan'";
@@ -105,6 +118,9 @@ final class Kueri
     public const SINKRON_ATR = "SELECT no, nama, status FROM sinkronisasi_atribut WHERE id_sinkron = :id ORDER BY no, urut";
 
     // Admin Input: master tarif (hanya baris per jabatan; tarif umum dipakai perhitungan dan tidak ditampilkan di sini)
+    /** Tarif honor SKS: satu-satunya sumber adalah Personalia (/personalia/public/ref/tarif-honor), hanya dibaca. */
+    public const TARIF_PERSONALIA = "SELECT id_ref_honor::text AS id, honor::text AS honor, expired_date::text AS sampai, nama_jabatan, kode_golongan, nama_pangkat, nama_pt, nama_jenis_kelas
+        FROM tarif_honor_personalia ORDER BY nama_jenis_kelas NULLS LAST, nama_pt NULLS FIRST, nama_jabatan NULLS LAST, kode_golongan NULLS LAST";
     public const TARIF_ADMIN = "SELECT id_tarif, jenis_kelas, nama_kelas, jabatan, tarif_per_sks, berlaku_mulai, berlaku_sampai
         FROM master_tarif WHERE jabatan IS NOT NULL AND aktif ORDER BY jenis_kelas, nama_kelas, id_tarif";
     public const TARIF_ADMIN_BY_ID = "SELECT id_tarif, jenis_kelas, nama_kelas, jabatan, tarif_per_sks, berlaku_mulai, berlaku_sampai

@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Support\Bentuk;
 use App\Support\Kueri;
 use App\Support\SinkronSimulasi;
+use App\Support\SinkronAkademik;
 use App\Support\SinkronSister;
+use App\Support\TokenSso;
 use App\Support\SisterKlien;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -60,11 +62,19 @@ class AdminInputController extends Controller
         }
     }
 
-    public function koneksi()
+    public function koneksi(Request $request)
     {
         $this->selesaikan();
         // 'berjalan' = id sinkronisasi yang sedang jalan (atau null), supaya halaman yang dibuka ulang bisa melanjutkan pemantauan.
-        return ['data' => Bentuk::koneksi(DB::selectOne(Kueri::SINKRON_KONEKSI)) + ['berjalan' => DB::selectOne(Kueri::SINKRON_BERJALAN)->id_sinkron ?? null]];
+        // 'sso' = keadaan sesi SSO pengguna ini (Personalia dan Academia dibaca dengan token SSO-nya); null pada mode tiruan. Token tidak pernah dikirim ke browser.
+        $sso = null;
+        if (config('sister.mode') === 'sister') {
+            $sisa = max(0, (int) $request->session()->get('oidc_access_exp', 0) - time());
+            $via = (bool) $request->session()->get('via_sso') && (string) $request->session()->get('oidc_access_token', '') !== '';
+            $sso = ['via' => $via, 'sisaDetik' => $via ? $sisa : 0, 'cukup' => $via && $sisa >= (int) config('academia.sisa_token_minimal', 600),
+                'minimalDetik' => (int) config('academia.sisa_token_minimal', 600)];
+        }
+        return ['data' => Bentuk::koneksi(DB::selectOne(Kueri::SINKRON_KONEKSI)) + ['berjalan' => DB::selectOne(Kueri::SINKRON_BERJALAN)->id_sinkron ?? null, 'sso' => $sso]];
     }
 
     public function riwayat()
@@ -103,6 +113,14 @@ class AdminInputController extends Controller
                 AND NOT EXISTS (SELECT 1 FROM sinkronisasi_endpoint e WHERE e.id_sinkron = s.id_sinkron AND e.no = 18) LIMIT 1");
             abort_if($pasca !== null, 409, 'Sinkronisasi sedang berjalan. Tunggu sampai selesai.');
         }
+        // Sinkronisasi sungguhan memakai token SSO pengguna ini untuk Personalia dan Academia: harus login lewat SSO dan token belum (hampir) habis.
+        $token = null;
+        if ($nyata) {
+            $token = (string) $request->session()->get('oidc_access_token', '');
+            $sisa = (int) $request->session()->get('oidc_access_exp', 0) - time();
+            abort_if(! $request->session()->get('via_sso') || $token === '', 403, 'Sinkronisasi memerlukan login lewat SSO PNJ (data Personalia dan Academia dibaca dengan akun Anda). Keluar, lalu masuk lewat SSO.');
+            abort_if($sisa < (int) config('academia.sisa_token_minimal', 600), 401, 'Sesi SSO Anda hampir atau sudah habis. Keluar lalu masuk lagi lewat SSO, kemudian ulangi sinkronisasi.');
+        }
         $id = (string) Str::uuid();
         // Simulasi gagal hanya untuk pengembangan lokal (Shift + klik di frontend), dan hanya pada mode tiruan.
         $sim = ! $nyata && app()->environment('local') && $request->boolean('simulasiGagal');
@@ -114,6 +132,7 @@ class AdminInputController extends Controller
         }
         $this->catat($request, 'Sinkronisasi SISTER', 'semester ' . ($smt->id_smt ?? '-'));
         if ($nyata) {
+            TokenSso::titip($id, $token, (int) $request->session()->get('oidc_access_exp', 0));
             $this->jalankanSister($id, $smt->id_smt);
         }
         return response()->json(['data' => ['id' => $id]], 201);
@@ -157,31 +176,84 @@ class AdminInputController extends Controller
             $k = $b->mode === 'sister'
                 ? SinkronSister::kemajuan('berjalan', (int) $b->tahap, (int) $b->ep_selesai, (int) ($b->endpoint_total ?? count(SinkronSister::ENDPOINT)))
                 : SinkronSimulasi::kemajuan((float) $b->lewat, (bool) $b->simulasi_gagal);
-            // Fase SISTER mengisi 80% pertama; sisanya data akademik dan hitung honor.
-            $k['persen'] = (int) round($k['persen'] * 0.8);
-            $k['langkah'] = array_merge($k['langkah'], ['menunggu', 'menunggu']);
-            return ['data' => $k + ['logId' => null]];
+            if ($b->mode !== 'sister') {
+                $k['persen'] = (int) round($k['persen'] * 0.8);
+                $k['langkah'] = array_merge(['selesai'], $k['langkah'], ['menunggu', 'menunggu']);
+                return ['data' => $k + ['logId' => null]];
+            }
+            return ['data' => $this->urutanLangkah($k, DB::select(Kueri::SINKRON_EP, ['id' => $id]), 'berjalan', false) + ['logId' => null]];
         }
         if ($r->mode === 'sister') {
             $ep = DB::select(Kueri::SINKRON_EP, ['id' => $id]);
             $ok = count(array_filter($ep, fn ($e) => $e->status === 'berhasil' && $e->no <= count(SinkronSister::ENDPOINT)));
             $k = SinkronSister::kemajuan($r->status, (int) $r->tahap, $ok, count(SinkronSister::ENDPOINT));
-            if ($r->status === 'berhasil') {
-                $k = $this->denganPasca($k, $ep, $this->pascaBerjalan($id));
-            } else {
-                $k['langkah'] = array_merge($k['langkah'], ['menunggu', 'menunggu']);
-            }
-            return ['data' => $k + ['logId' => $r->id_sinkron]];
+            return ['data' => $this->urutanLangkah($k, $ep, $r->status, $r->status === 'berhasil' && $this->pascaBerjalan($id)) + ['logId' => $r->id_sinkron]];
         }
         $k = SinkronSimulasi::kemajuanSelesai($r->status);
-        $k['langkah'] = array_merge($k['langkah'], array_fill(0, 2, $r->status === 'berhasil' ? 'selesai' : 'menunggu'));
+        $k['langkah'] = array_merge(['selesai'], $k['langkah'], array_fill(0, 2, $r->status === 'berhasil' ? 'selesai' : 'menunggu'));
         return ['data' => $k + ['logId' => $r->id_sinkron]];
     }
 
+    /** Keadaan satu kelompok endpoint: menunggu / berjalan / selesai / dilewati / gagal. $akhir = proses sudah selesai (endpoint yang tak tercatat berarti dilewati). */
+    private function keadaanKelompok(array $ep, array $nomor, bool $akhir): string
+    {
+        $p = array_values(array_filter($ep, fn ($e) => in_array((int) $e->no, $nomor, true)));
+        $n = count($p);
+        if ($n === 0) {
+            return $akhir ? 'dilewati' : 'menunggu';
+        }
+        if (count(array_filter($p, fn ($e) => $e->status === 'gagal')) > 0) {
+            return 'gagal';
+        }
+        if (count(array_filter($p, fn ($e) => $e->status === 'dilewati')) === $n) {
+            return 'dilewati';
+        }
+        return $n >= count($nomor) ? 'selesai' : 'berjalan';
+    }
+
     /**
-     * Sesudah SISTER berhasil, proses yang sama masih menarik data akademik dan menghitung honor (endpoint 14-18).
-     * Dianggap masih berjalan selama endpoint 18 belum tercatat dan SISTER selesai belum lebih dari 30 menit lalu
-     * (batas supaya proses yang mati di tengah tidak membuat tombol menunggu selamanya).
+     * Menyusun 7 langkah sesuai urutan nyata di server: Personalia, Academia, SISTER (4 langkah), hitung honor.
+     * Personalia (endpoint 13, 19, 20, 21) dan Academia (14-17, 22) dijalankan sebelum SISTER; langkah sesudahnya ditahan 'menunggu' sampai
+     * langkah sebelumnya selesai. Hitung honor (endpoint 18) berjalan sesudah SISTER berhasil.
+     */
+    private function urutanLangkah(array $k, array $ep, string $status, bool $hitungBerjalan): array
+    {
+        $akhir = $status !== 'berjalan';
+        $pers = $this->keadaanKelompok($ep, [13, 19, 20, 21], $akhir);
+        $akad = $this->keadaanKelompok($ep, array_keys(SinkronAkademik::ENDPOINT), $akhir);
+        $selesai = fn (string $x) => in_array($x, ['selesai', 'dilewati', 'gagal'], true);
+        $adaHitung = count(array_filter($ep, fn ($e) => (int) $e->no === 18)) > 0;
+        $gagalHitung = count(array_filter($ep, fn ($e) => (int) $e->no === 18 && $e->status === 'gagal')) > 0;
+        $sister = $k['langkah'];
+        if ($status === 'berjalan') {
+            if (! $selesai($pers)) {
+                $pers = 'berjalan';
+                $akad = 'menunggu';
+                $sister = array_fill(0, 4, 'menunggu');
+                $persen = 3;
+            } elseif (! $selesai($akad)) {
+                $akad = 'berjalan';
+                $sister = array_fill(0, 4, 'menunggu');
+                $persen = 10 + (int) round(25 * count(array_filter($ep, fn ($e) => in_array((int) $e->no, array_keys(SinkronAkademik::ENDPOINT), true))) / max(1, count(SinkronAkademik::ENDPOINT)));
+            } else {
+                $persen = 40 + (int) round($k['persen'] * 0.5);
+            }
+            $hitung = 'menunggu';
+        } else {
+            $persen = $status === 'berhasil' ? ($adaHitung || ! $hitungBerjalan ? 100 : 95) : min(95, 40 + (int) round($k['persen'] * 0.5));
+            $hitung = $status === 'berhasil'
+                ? ($adaHitung ? ($gagalHitung ? 'gagal' : 'selesai') : ($hitungBerjalan ? 'berjalan' : 'menunggu'))
+                : 'menunggu';
+            if ($status === 'berhasil' && $hitungBerjalan) {
+                $persen = 95;
+            }
+        }
+        return ['status' => $hitungBerjalan ? 'berjalan' : $k['status'], 'persen' => $persen, 'langkah' => array_merge([$pers, $akad], $sister, [$hitung])];
+    }
+
+    /**
+     * Sesudah SISTER berhasil, honor masih dihitung (endpoint 18). Dianggap berjalan selama endpoint 18 belum tercatat dan SISTER selesai
+     * belum lebih dari 30 menit lalu (supaya proses yang mati di tengah tidak membuat tombol menunggu selamanya).
      */
     private function pascaBerjalan(string $id): bool
     {
@@ -191,26 +263,38 @@ class AdminInputController extends Controller
         return $x !== null;
     }
 
-    /** Menambah langkah 5 (data akademik, endpoint 14-17) dan 6 (hitung honor, endpoint 18) ke kemajuan SISTER yang sudah berhasil. */
-    private function denganPasca(array $k, array $ep, bool $berjalan): array
+    /**
+     * Catatan proses sinkronisasi (storage/logs/sinkron.log) milik satu sinkronisasi, untuk panel log di dashboard.
+     * Boleh dibaca selagi berjalan. Membaca hanya ujung berkas (maks. 2 MB) dan mengembalikan paling banyak 400 baris terakhir.
+     */
+    public function baris(string $id)
     {
-        $per = fn (int $dari, int $sampai) => array_values(array_filter($ep, fn ($e) => $e->no >= $dari && $e->no <= $sampai));
-        $akad = $per(14, 17);
-        $hitung = $per(18, 18);
-        if ($berjalan) {
-            $akadSelesai = count($akad) >= 5;
-            $k['status'] = 'berjalan';
-            $k['persen'] = $akadSelesai ? 92 : 85;
-            $k['langkah'] = array_merge($k['langkah'], [$akadSelesai ? 'selesai' : 'berjalan', $akadSelesai ? 'berjalan' : 'menunggu']);
-            return $k;
+        abort_if(DB::selectOne(Kueri::SINKRON_BY_ID, ['id' => $id]) === null, 404, 'Sinkronisasi tidak ditemukan.');
+        $berkas = storage_path('logs/sinkron.log');
+        $hasil = [];
+        if (is_file($berkas) && ($h = @fopen($berkas, 'rb')) !== false) {
+            $ukuran = filesize($berkas);
+            fseek($h, max(0, $ukuran - 2 * 1024 * 1024));
+            $isi = (string) stream_get_contents($h);
+            fclose($h);
+            $tanda = '[' . substr($id, 0, 8) . '] ';
+            foreach (explode("\n", $isi) as $baris) {
+                $i = strpos($baris, $tanda);
+                if ($i === false || $i > 25) {
+                    continue;
+                }
+                $pesan = rtrim(substr($baris, $i + strlen($tanda)));
+                $tingkat = match (true) {
+                    str_contains($pesan, 'GAGAL') => 'gagal',
+                    str_contains($pesan, ': dilewati') => 'lewat',
+                    str_contains($pesan, ': selesai') || str_contains($pesan, 'SELESAI') || str_contains($pesan, ' selesai:') => 'selesai',
+                    str_contains($pesan, ': mulai') => 'mulai',
+                    default => 'info',
+                };
+                $hasil[] = ['waktu' => substr($baris, 11, 8), 'pesan' => mb_convert_encoding($pesan, 'UTF-8', 'UTF-8'), 'tingkat' => $tingkat];
+            }
         }
-        $semuaLewat = count($akad) > 0 && count(array_filter($akad, fn ($e) => $e->status === 'dilewati')) === count($akad);
-        $adaGagal = count(array_filter($akad, fn ($e) => $e->status === 'gagal')) > 0;
-        $k['langkah'] = array_merge($k['langkah'], [
-            count($akad) === 0 ? 'menunggu' : ($adaGagal ? 'gagal' : ($semuaLewat ? 'dilewati' : 'selesai')),
-            count($hitung) === 0 ? 'menunggu' : ($hitung[0]->status === 'gagal' ? 'gagal' : 'selesai'),
-        ]);
-        return $k;
+        return ['data' => array_slice($hasil, -400)];
     }
 
     public function log(string $id)
@@ -225,57 +309,8 @@ class AdminInputController extends Controller
 
     public function tarif()
     {
-        return ['data' => array_map([Bentuk::class, 'tarifAdmin'], DB::select(Kueri::TARIF_ADMIN))];
-    }
-
-    private function dataTarif(Request $request): array
-    {
-        $d = $request->validate([
-            'jenis' => ['required', Rule::in(['Kerja Sama', 'Reguler'])],
-            'kelas' => ['required', 'string', 'max:120'],
-            'jabatan' => ['required', Rule::in(Bentuk::JABATAN_OPSI)],
-            'honor' => ['required', 'integer', 'min:1', 'max:100000000'],
-            'mulai' => ['required', 'date_format:Y-m-d'],
-            'sampai' => ['required', 'date_format:Y-m-d', 'after_or_equal:mulai'],
-        ], [
-            'honor.integer' => 'Honor harus berupa angka rupiah bulat.', 'honor.min' => 'Honor harus lebih dari 0.',
-            'jabatan.in' => 'Jabatan/golongan tidak dikenal.', 'sampai.after_or_equal' => 'Tanggal berakhir harus sama dengan atau setelah tanggal mulai.',
-        ]);
-        $d['kelas'] = $d['jenis'] === 'Reguler' ? 'Reguler' : trim($d['kelas']);
-        preg_match('/\b(I{1,3}|IV)\//', $d['jabatan'], $m);
-        $d['gol'] = $m[1] ?? null;
-        return $d;
-    }
-
-    private function simpanTarif(Request $request, ?int $id)
-    {
-        $d = $this->dataTarif($request);
-        $lama = $id === null ? null : DB::selectOne(Kueri::TARIF_ADMIN_BY_ID, ['id' => $id]);
-        abort_if($id !== null && $lama === null, 404, 'Tarif tidak ditemukan.');
-        $bentrok = DB::selectOne(Kueri::TARIF_TUMPANG_TINDIH, ['jenis' => $d['jenis'], 'kelas' => $d['kelas'], 'jabatan' => $d['jabatan'],
-            'sampai' => $d['sampai'], 'mulai' => $d['mulai'], 'id' => $id ?? 0]);
-        abort_if($bentrok !== null, 422, 'Sudah ada tarif untuk kelas dan jabatan ini pada rentang tanggal tersebut.');
-        $b = ['jenis' => $d['jenis'], 'gol' => $d['gol'], 'honor' => $d['honor'], 'mulai' => $d['mulai'], 'sampai' => $d['sampai'],
-              'kelas' => $d['kelas'], 'jabatan' => $d['jabatan']];
-        if ($id === null) {
-            $baru = DB::selectOne(Kueri::TARIF_TAMBAH, $b)->id_tarif;
-            $this->catat($request, 'Tambah tarif', "tarif #$baru: {$d['kelas']}, {$d['jabatan']}, Rp{$d['honor']}");
-        } else {
-            DB::selectOne(Kueri::TARIF_UBAH, $b + ['id' => $id]);
-            $baru = $id;
-            $this->catat($request, 'Ubah tarif', "tarif #$id: Rp{$lama->tarif_per_sks} menjadi Rp{$d['honor']}");
-        }
-        return ['data' => Bentuk::tarifAdmin(DB::selectOne(Kueri::TARIF_ADMIN_BY_ID, ['id' => $baru]))];
-    }
-
-    public function tarifTambah(Request $request)
-    {
-        return response()->json($this->simpanTarif($request, null), 201);
-    }
-
-    public function tarifUbah(Request $request, int $id)
-    {
-        return $this->simpanTarif($request, $id);
+        // Tarif honor SKS berasal dari Personalia (tarif_honor_personalia) dan hanya dibaca di sini.
+        return ['data' => array_map([Bentuk::class, 'tarifPersonalia'], DB::select(Kueri::TARIF_PERSONALIA))];
     }
 
     // ---------------- Tarif honor non-pengajaran (SBM Internal 23/2026) ----------------

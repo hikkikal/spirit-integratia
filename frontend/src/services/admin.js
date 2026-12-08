@@ -25,6 +25,16 @@ export async function getLogSinkron(id) {
   return (await api(`/admin/sinkron/${id}`).catch((e) => { if (e.status === 404) return { data: null }; throw e })).data
 }
 
+// Catatan proses satu sinkronisasi (boleh dibaca selagi berjalan): [{ waktu, pesan, tingkat: info|mulai|selesai|lewat|gagal }].
+export async function getBarisSinkron(id) {
+  if (USE_MOCK) {
+    const p = proses[id]
+    const dt = p ? Math.round((Date.now() - p.mulai) / 1000) : 0
+    return [{ waktu: '00:00:00', pesan: 'Endpoint 1/22 [Personalia] Jurusan dan Program Studi (/academia/public/jurusan): mulai', tingkat: 'mulai' }, { waktu: '00:00:0' + (dt % 10), pesan: '  /pengajaran: dosen 25/670 (4%), 1 menit berjalan, sisa sekitar 31 menit', tingkat: 'info' }]
+  }
+  return (await api(`/admin/sinkron/${id}/baris`)).data
+}
+
 // Sinkronisasi berjalan di server; frontend memulai lalu memeriksa kemajuannya (polling).
 const DURASI_LANGKAH = 1100
 const proses = {}
@@ -37,17 +47,18 @@ export async function mulaiSinkron({ simulasiGagal = false, periode = '' } = {})
   return { id }
 }
 
-// Mengembalikan { status: 'berjalan'|'berhasil'|'gagal', persen, langkah: [4 status], logId }.
+// Mengembalikan { status: 'berjalan'|'berhasil'|'gagal', persen, langkah: [6 atau 7 status], logId }.
 export async function cekSinkron(id) {
   if (!USE_MOCK) return (await api(`/admin/sinkron/${id}/status`)).data
   const p = proses[id]
   const lewat = Date.now() - p.mulai
   const berhenti = p.gagal ? 2 : 0 // simulasi: gagal di langkah 2 (SISTER tidak membalas)
-  const langkah = [0, 1, 2, 3].map((i) => {
+  const langkahSister = [0, 1, 2, 3].map((i) => {
     if (berhenti && i + 1 > berhenti) return 'menunggu'
     if (lewat >= (i + 1) * DURASI_LANGKAH) return berhenti && i + 1 === berhenti ? 'gagal' : 'selesai'
     return lewat >= i * DURASI_LANGKAH ? 'berjalan' : 'menunggu'
   })
+  const langkah = ['selesai', 'selesai', ...langkahSister] // Personalia, Academia, 4 langkah SISTER; hitung honor ikut hasil akhir (halaman mengisinya)
   const selesai = berhenti ? lewat >= berhenti * DURASI_LANGKAH : lewat >= 4 * DURASI_LANGKAH
   const persen = berhenti ? Math.min(100, Math.round((Math.min(lewat, berhenti * DURASI_LANGKAH) / (4 * DURASI_LANGKAH)) * 100)) : Math.min(100, Math.round((lewat / (4 * DURASI_LANGKAH)) * 100))
   if (!selesai) return { status: 'berjalan', persen, langkah, logId: null }
@@ -66,23 +77,6 @@ export async function cekSinkron(id) {
 export async function getTarif() {
   if (USE_MOCK) return tarifList.map((t) => ({ ...t }))
   return (await api('/admin/tarif')).data
-}
-
-// t.id kosong = tambah baru, ada = ubah.
-export async function simpanTarif(t) {
-  if (!USE_MOCK) {
-    const r = await api(t.id ? `/admin/tarif/${t.id}` : '/admin/tarif', { method: t.id ? 'PUT' : 'POST', body: t })
-    return r.data
-  }
-  await tunda(250)
-  if (t.id) {
-    const i = tarifList.findIndex((x) => x.id === t.id)
-    if (i >= 0) tarifList[i] = { ...t }
-    return { ...t }
-  }
-  const baru = { ...t, id: `t${Date.now()}` }
-  tarifList.unshift(baru)
-  return { ...baru }
 }
 
 // ---------- Tarif non-pengajaran (SBM) ----------

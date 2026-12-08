@@ -1,4 +1,5 @@
 <script setup>
+import { tanya } from '../../lib/konfirmasi.js'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { honorState, siapkanPeriode } from '../../stores/honor.js'
@@ -40,6 +41,14 @@ watch(() => [props.id, honorState.periode], muat)
 
 async function verif() {
   if (proses.value) return
+  const ya = await tanya({
+    judul: 'Verifikasi honor non-pengajaran?',
+    isi: `${detail.value?.nama ?? 'Dosen ini'}: honor non-pengajaran periode ini akan ditandai terverifikasi.`,
+    peringatan: 'Verifikasi tidak dapat dibatalkan.',
+    centang: ['Saya sudah memeriksa seluruh kegiatan dan nominalnya.', 'Saya paham verifikasi ini final dan tidak bisa dibatalkan.'],
+    ya: 'Tandai terverifikasi',
+  })
+  if (!ya) return
   proses.value = true
   galat.value = ''
   try {

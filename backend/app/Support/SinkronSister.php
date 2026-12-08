@@ -21,7 +21,7 @@ final class SinkronSister
     /** no => [nama, path]. Urutan = urutan dijalankan. */
     public const ENDPOINT = [
         1 => ['Jabatan Fungsional', '/referensi/jabatan_fungsional'],
-        2 => ['Pegawai di Perguruan Tinggi', '/referensi/sdm'],
+        2 => ['Daftar Dosen (dari Personalia)', '(database)'],
         3 => ['List Data Pengajaran', '/pengajaran'],
         4 => ['Detail Pengajaran', '/pengajaran/{id}'],
         5 => ['BKD Pengajaran', '/bkd/ajar'],
@@ -55,6 +55,7 @@ final class SinkronSister
 
     private array $stmt = [];
     private int $noSekarang = 0;
+    private float $epMulai = 0;
     private ?string $idSinkron = null;
     private float $denyutTerakhir = 0;
 
@@ -121,22 +122,22 @@ final class SinkronSister
         $this->idSinkron = $id;
         try {
             $this->tahap($id, 1, count(self::ENDPOINT));
-            $this->log('Login ke SISTER…');
+            $this->log('SISTER: login ke SISTER…');
             $this->klien->login();
             $this->tahap($id, 2);
             $data = $this->ambil($id, $smt, $t0);
             $this->tahap($id, 3);
             $this->tahap($id, 4);
-            $this->log('Semua data diterima (' . $this->klien->panggilan . ' request). Menyimpan ke database…');
+            $this->log('SISTER: semua data diterima (' . $this->klien->panggilan . ' request). Menyimpan ke database…');
             $catatan = $this->simpan($smt, $data);
             foreach ($catatan as $no => $ket) {
                 $this->q(Kueri::SINKRON_EP_KET, ['id' => $id, 'no' => $no, 'ket' => $ket]);
             }
             $this->selesai($id, 'berhasil', null, $t0);
-            $this->log('SELESAI: berhasil dalam ' . round(microtime(true) - $t0) . ' detik.');
+            $this->log('SISTER selesai: data tersimpan dalam ' . SinkronLog::waktu(microtime(true) - $t0) . '.');
         } catch (\Throwable $e) {
             $pesan = $e instanceof SisterGalat ? $e->getMessage() : 'Gagal menyimpan atau memproses data: ' . mb_substr($e->getMessage(), 0, 300);
-            $this->log('GAGAL: ' . $pesan);
+            $this->log('SISTER: GAGAL: ' . $pesan);
             try {
                 $this->gagalkan($id, $pesan, $t0);
             } catch (\Throwable $e2) {
@@ -163,9 +164,13 @@ final class SinkronSister
         }
         $this->denyutTerakhir = $n;
         try {
-            $this->q(Kueri::SINKRON_DENYUT, ['id' => $this->idSinkron]);
+            $ada = $this->q(Kueri::SINKRON_DENYUT, ['id' => $this->idSinkron])->rowCount();
         } catch (\Throwable $e) {
-            // denyut gagal tidak boleh menghentikan sinkronisasi
+            return;   // denyut gagal tidak boleh menghentikan sinkronisasi
+        }
+        if ($ada === 0) {
+            // Barisnya sudah ditutup (mis. dihentikan manual): proses ini berhenti sendiri.
+            throw new \RuntimeException('Sinkronisasi dihentikan karena barisnya sudah ditutup.');
         }
     }
 
@@ -227,13 +232,13 @@ final class SinkronSister
         $path = self::ENDPOINT[$no][1];
         $dilewatiAwal = $this->klien->dilewati[$path] ?? 0;
         $tolakAwal = $this->klien->ditolak[$path] ?? [];
-        $mulai = microtime(true);
-        $this->log(sprintf('Endpoint %d/%d %s: mulai', $no, count(self::ENDPOINT), self::ENDPOINT[$no][0]));
+        $mulai = $this->epMulai = microtime(true);
+        $this->log(SinkronLog::mulai($no));
         [$rekord, $contoh, $tambahan] = $kerja() + [2 => null];
-        $this->log(sprintf('Endpoint %d/%d %s: selesai, %d rekord, %.1f detik', $no, count(self::ENDPOINT), self::ENDPOINT[$no][0], $rekord, microtime(true) - $mulai));
         $lewat = ($this->klien->dilewati[$path] ?? 0) - $dilewatiAwal;
-        $this->catatEndpoint($id, $no, microtime(true) - $mulai, $rekord, $contoh,
-            implode('; ', array_filter([$tambahan, $lewat > 0 ? "$lewat item dilewati karena SISTER menolak (" . $this->ringkasTolak($path, $tolakAwal) . ')' : null])) ?: null);
+        $ketEp = implode('; ', array_filter([$tambahan, $lewat > 0 ? "$lewat item dilewati karena SISTER menolak (" . $this->ringkasTolak($path, $tolakAwal) . ')' : null])) ?: null;
+        $this->catatEndpoint($id, $no, microtime(true) - $mulai, $rekord, $contoh, $ketEp);
+        $this->log(SinkronLog::selesai($no, (int) $rekord, microtime(true) - $mulai, $ketEp));
         $this->noSekarang = 0;
     }
 
@@ -259,28 +264,23 @@ final class SinkronSister
             $d['jab'] = SisterKlien::daftar($k->get('/referensi/jabatan_fungsional'));
             return [count($d['jab']), $d['jab'][0] ?? null];
         });
-        $this->langkah($id, 2, $t0, function () use ($k, &$d) {
-            $semua = SisterKlien::daftar($k->get('/referensi/sdm'));
+        $this->langkah($id, 2, $t0, function () use (&$d) {
+            // Daftar dosen berasal dari tabel dosen, yang diisi dari Personalia sebelum SISTER dijalankan; SISTER tidak lagi menjadi sumber data dosen.
             // Biasanya hanya dosen Aktif. Untuk menarik semester lama, dosen yang kini non-aktif juga perlu ikut (opsi semua_status).
             $semuaStatus = ! empty($this->opsi['semua_status']);
-            $dosen = array_values(array_filter($semua, fn ($s) => ($s['jenis_sdm'] ?? '') === 'Dosen' && ($semuaStatus || ($s['nama_status_aktif'] ?? '') === 'Aktif') && ! empty($s['id_sdm'])));
+            $dosen = $this->q("SELECT id_dosen::text AS id_sdm, nama_sdm, nidn, nip, nuptk, jenis_sdm, status_aktif AS nama_status_aktif FROM dosen
+                WHERE jenis_sdm = 'Dosen'" . ($semuaStatus ? '' : " AND status_aktif = 'Aktif'") . ' ORDER BY id_dosen')->fetchAll(\PDO::FETCH_ASSOC);
             if (! empty($this->opsi['id_sdm'])) {
                 $dosen = array_values(array_filter($dosen, fn ($s) => in_array($s['id_sdm'], $this->opsi['id_sdm'], true)));
             }
             if (($this->opsi['maks'] ?? 0) > 0) {
                 $dosen = array_slice($dosen, 0, (int) $this->opsi['maks']);
             }
-            $d['dosen'] = $dosen;
-            // Rincian seluruh pegawai SISTER, supaya jelas mengapa jumlah dosen yang masuk lebih kecil dari jumlah pegawai.
-            $rinci = [];
-            foreach ($semua as $s) {
-                $kunci = trim((string) ($s['jenis_sdm'] ?? '(tanpa jenis)')) . ' ' . trim((string) ($s['nama_status_aktif'] ?? '(tanpa status)'));
-                $rinci[$kunci] = ($rinci[$kunci] ?? 0) + 1;
+            if ($dosen === []) {
+                throw new SisterGalat('Tidak ada dosen di database untuk ditarik datanya dari SISTER. Daftar dosen berasal dari Personalia; pastikan langkah Personalia berhasil.');
             }
-            arsort($rinci);
-            $ket = count($semua) . ' pegawai di SISTER: ' . implode(', ', array_map(fn ($k, $n) => "$k $n", array_keys($rinci), $rinci))
-                . '. Yang diproses: ' . (empty($this->opsi['semua_status']) ? 'jenis Dosen berstatus Aktif' : 'semua dosen (aktif dan non-aktif)') . ', ' . count($dosen) . '.';
-            return [count($dosen), $semua[0] ?? null, $ket];
+            $d['dosen'] = $dosen;
+            return [count($dosen), $dosen[0] ?? null, count($dosen) . ' dosen dari database (sumber Personalia); data dosen tidak lagi diambil dari SISTER.'];
         });
 
         $perDosen = function (int $no, string $path, array $param, string $kunci) use ($id, $t0, $k, &$d) {
@@ -291,7 +291,7 @@ final class SinkronSister
                 $total = count($d['dosen']);
                 foreach ($d['dosen'] as $s) {
                     if ($i % 25 === 0 && $i > 0) {
-                        $this->log(sprintf('  %s: dosen %d/%d', $path, $i, $total));
+                        $this->log(SinkronLog::kemajuan($path, 'dosen', $i, $total, $this->epMulai));
                     }
                     $i++;
                     $baris = SisterKlien::daftar($k->get($path, ['id_sdm' => $s['id_sdm']] + $param));
@@ -315,7 +315,7 @@ final class SinkronSister
                         continue;
                     }
                     if ((++$i) % 25 === 0) {
-                        $this->log(sprintf('  /pengajaran/{id}: kelas %d/%d', $i, $total));
+                        $this->log(SinkronLog::kemajuan('/pengajaran/{id}', 'kelas', $i, $total, $this->epMulai));
                     }
                     $det = $k->get('/pengajaran/' . $p['id']);
                     if ($det !== null) {
@@ -351,7 +351,7 @@ final class SinkronSister
                         continue;
                     }
                     if ((++$i) % 25 === 0) {
-                        $this->log(sprintf('  /pengujian_mahasiswa/{id}: %d/%d', $i, $total));
+                        $this->log(SinkronLog::kemajuan('/pengujian_mahasiswa/{id}', 'detail', $i, $total, $this->epMulai));
                     }
                     $det = $k->get('/pengujian_mahasiswa/' . $u['id']);
                     if ($det !== null) {
@@ -381,7 +381,7 @@ final class SinkronSister
                         continue;
                     }
                     if ((++$ib) % 25 === 0) {
-                        $this->log(sprintf('  /bimbingan_mahasiswa/{id}: %d/%d', $ib, $totalB));
+                        $this->log(SinkronLog::kemajuan('/bimbingan_mahasiswa/{id}', 'detail', $ib, $totalB, $this->epMulai));
                     }
                     $det = $k->get('/bimbingan_mahasiswa/' . $b['id']);
                     if ($det !== null) {
@@ -394,7 +394,10 @@ final class SinkronSister
         });
         $perDosen(10, '/bkd/tunjang', ['id_smt' => $smt], 'tunjang');
         $perDosen(11, '/tugas_tambahan', [], 'tugas');   // tidak terikat semester: semua tugas tambahan dosen
-        $perDosen(12, '/jabatan_fungsional', [], 'jabDos');   // riwayat jabatan fungsional per dosen
+        // Jabatan fungsional bersumber dari Personalia (arahan TIK): endpoint 12 tidak ditarik agar tidak menimpa data Personalia.
+        $this->q(Kueri::SINKRON_EP_TAMBAH, ['id' => $id, 'no' => 12, 'nama' => self::ENDPOINT[12][0], 'path' => self::ENDPOINT[12][1],
+            'status' => 'dilewati', 'detik' => 0, 'rekord' => 0, 'ket' => 'Dilewati: jabatan fungsional kini bersumber dari Personalia']);
+        $this->log(SinkronLog::dilewati(12, 'jabatan fungsional kini bersumber dari Personalia'));
         return $d;
     }
 
@@ -578,49 +581,7 @@ final class SinkronSister
                     $this->q(Kueri::SY_JABFUNG, ['id' => (string) $j['id'], 'nama' => (string) $j['nama']]);
                 }
             }
-            // Jabatan fungsional dosen = BKD akhir terbaru (semester mana pun) yang berisi id_jabfung. SISTER tidak memberi jabatan langsung di /referensi/sdm.
-            $jabDosen = [];
-            foreach ($d['bkdAkhir'] as $idSdm => $baris) {
-                usort($baris, fn ($a, $b) => strcmp((string) ($b['id_smt'] ?? ''), (string) ($a['id_smt'] ?? '')));
-                foreach ($baris as $b) {
-                    if (! empty($b['id_jabfung'])) {
-                        $jabDosen[$idSdm] = (string) $b['id_jabfung'];
-                        break;
-                    }
-                }
-            }
-            // Dosen yang BKD akhirnya tidak memuat id_jabfung: pakai riwayat jabatan fungsional terbaru dari /jabatan_fungsional (dicocokkan lewat nama).
-            $idJabNama = [];
-            foreach ($d['jab'] as $j) {
-                if (isset($j['id'], $j['nama'])) {
-                    $idJabNama[(string) HitungHonor::jabfungDasar((string) $j['nama'])] = (string) $j['id'];
-                }
-            }
-            $jabDariRiwayat = 0;
-            foreach ($d['dosen'] as $s) {
-                if (isset($jabDosen[$s['id_sdm']])) {
-                    continue;
-                }
-                $riw = $d['jabDos'][$s['id_sdm']] ?? [];
-                usort($riw, fn ($a, $b) => strcmp((string) ($b['tanggal_mulai'] ?? ''), (string) ($a['tanggal_mulai'] ?? '')));
-                foreach ($riw as $r) {
-                    $idj = $idJabNama[(string) HitungHonor::jabfungDasar((string) ($r['jabatan_fungsional'] ?? ''))] ?? null;
-                    if ($idj !== null) {
-                        $jabDosen[$s['id_sdm']] = $idj;
-                        $jabDariRiwayat++;
-                        break;
-                    }
-                }
-            }
-            if ($jabDariRiwayat > 0) {
-                $catat[12] = "$jabDariRiwayat dosen dilengkapi jabatan fungsionalnya dari riwayat (BKD akhir tidak memuat id_jabfung)";
-            }
-            foreach ($d['dosen'] as $s) {
-                $this->q(Kueri::SY_DOSEN, ['id' => $s['id_sdm'], 'nama' => (string) ($s['nama_sdm'] ?? ''), 'nidn' => self::teks($s['nidn'] ?? null),
-                    'nip' => self::teks($s['nip'] ?? null), 'nuptk' => self::teks($s['nuptk'] ?? null), 'jenis' => (string) ($s['jenis_sdm'] ?? 'Dosen'),
-                    'aktif' => (string) ($s['nama_status_aktif'] ?? 'Aktif'), 'pegawai' => self::teks($s['nama_status_pegawai'] ?? null),
-                    'jab' => $jabDosen[$s['id_sdm']] ?? null, 'waktu' => self::teks($s['waktu_data_update'] ?? null)]);
-            }
+            // Identitas dan jabatan dosen berasal dari Personalia (SinkronPersonalia), jadi tabel dosen tidak diubah di sini.
 
             // Tugas tambahan (menentukan SKS wajib): diganti seluruhnya per dosen. Jenis yang belum ada di pemetaan_tugas_tambahan dilaporkan, tidak ditebak.
             $peta = array_flip(array_map('strval', $this->q(Kueri::SY_PETA)->fetchAll(\PDO::FETCH_COLUMN)));

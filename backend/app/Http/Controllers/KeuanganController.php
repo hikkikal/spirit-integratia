@@ -37,8 +37,9 @@ class KeuanganController extends Controller
         $p = $this->periodeDipilih($request);
         $q = addcslashes(trim((string) $request->query('q', '')), "%_\\");
         $jur = trim((string) $request->query('jurusan', ''));
-        $rows = DB::select(Kueri::DATA_HONOR, ['smt' => $p->id_smt, 'jur1' => $jur, 'jur2' => $jur, 'q1' => $q, 'q2' => $q]);
-        return ['data' => ['periode' => $p->label, 'dosen' => Bentuk::dataHonor($rows)]];
+        $rows = DB::select(Kueri::DATA_HONOR, ['smt' => $p->id_smt, 'jur1' => $jur, 'jur2' => $jur, 'q1' => $q, 'q2' => $q, 'semua' => $request->boolean('semua') ? 1 : 0]);
+        $tanpa = (int) DB::selectOne(Kueri::DATA_HONOR_TANPA_JABATAN, ['smt' => $p->id_smt])->n;
+        return ['data' => ['periode' => $p->label, 'dosen' => Bentuk::dataHonor($rows), 'tanpaJabatan' => $tanpa]];
     }
 
     /** Rincian satu dosen (profil, kartu ringkasan, daftar kelas). */
@@ -62,13 +63,40 @@ class KeuanganController extends Controller
     public function detail(Request $request, string $id)
     {
         $p = $this->periodeDipilih($request);
+        if ($request->filled('minggu')) {
+            return ['data' => ['periode' => $p->label] + $this->detailMinggu($id, $p->id_smt, (int) $request->query('minggu'))];
+        }
         $d = Bentuk::detailHonor(
             DB::selectOne(Kueri::PERHITUNGAN, ['id' => $id, 'smt' => $p->id_smt]),
             DB::select(Kueri::DETAIL_KELAS, ['id' => $id, 'smt' => $p->id_smt]),
-            DB::select(Kueri::TARIF_AKTIF),
+            [],   // tarif per kelas sudah ada di rincian; master_tarif lama tidak dipakai lagi
         );
         abort_if($d === null, 404, 'Belum ada perhitungan untuk periode ini.');
+        $mg = DB::select(Kueri::MINGGU_SEMUA, ['id' => $id, 'smt' => $p->id_smt]);
+        $d['mingguan'] = array_map(fn ($m) => self::barisMinggu($m), $mg);
         return ['data' => ['periode' => $p->label] + $d];
+    }
+
+    private static function barisMinggu(object $m): array
+    {
+        return ['minggu' => (int) $m->minggu, 'dari' => $m->dari, 'sampai' => $m->sampai, 'sks' => Bentuk::angka($m->sks), 'wajib' => Bentuk::angka($m->sks_wajib),
+            'lebih' => Bentuk::angka($m->sks_lebih), 'lebih100' => Bentuk::angka($m->sks_100), 'lebih50' => Bentuk::angka($m->sks_50), 'lebih0' => Bentuk::angka($m->sks_0),
+            'jabfung' => $m->jabfung, 'golongan' => $m->golongan, 'bruto' => (int) $m->bruto, 'pajak' => (int) $m->pajak, 'netto' => (int) $m->netto];
+    }
+
+    /** Perhitungan satu minggu: kelas dan pertemuan minggu itu saja (angka bulat per pertemuan, bukan rata-rata semester). */
+    private function detailMinggu(string $id, string $smt, int $minggu): array
+    {
+        $m = DB::selectOne(Kueri::MINGGU_SATU, ['id' => $id, 'smt' => $smt, 'minggu' => $minggu]);
+        abort_if($m === null, 404, 'Perhitungan minggu ini belum tersedia.');
+        $per = DB::selectOne(Kueri::PERHITUNGAN, ['id' => $id, 'smt' => $smt]);
+        $kelas = DB::select(Kueri::MINGGU_KELAS, ['id' => $id, 'smt' => $smt, 'minggu' => $minggu]);
+        $p = (object) ['nama' => $per->nama ?? '', 'golongan' => $m->golongan, 'catatan' => $m->catatan, 'status_verifikasi' => $per->status_verifikasi ?? null,
+            'sks_wajib' => $m->sks_wajib, 'sks_terlaksana' => $m->sks, 'sks_lebih' => $m->sks_lebih, 'sks_100' => $m->sks_100, 'sks_50' => $m->sks_50, 'sks_0' => $m->sks_0,
+            'bruto' => $m->bruto, 'pajak' => $m->pajak, 'netto' => $m->netto];
+        $d = Bentuk::detailHonor($p, $kelas, []);
+        $d['minggu'] = self::barisMinggu($m) + ['pph' => (float) $m->pph];
+        return $d;
     }
 
     public function verifikasi(Request $request, string $id)
@@ -98,7 +126,7 @@ class KeuanganController extends Controller
 
     public function tarifDaftar()
     {
-        // Sama dengan daftar di halaman Master Tarif Admin Input, tetapi hanya-baca untuk Keuangan dan Pimpinan.
-        return ['data' => array_map([Bentuk::class, 'tarifAdmin'], DB::select(Kueri::TARIF_ADMIN))];
+        // Sama dengan halaman Master Tarif Admin Input: tarif dari Personalia, hanya-baca.
+        return ['data' => array_map([Bentuk::class, 'tarifPersonalia'], DB::select(Kueri::TARIF_PERSONALIA))];
     }
 }

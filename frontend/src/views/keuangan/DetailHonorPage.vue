@@ -1,20 +1,19 @@
 <script setup>
 import { computed, ref, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { honorState, siapkanPeriode } from '../../stores/honor.js'
 import { getDetailHonor } from '../../services/data.js'
-import { rupiah } from '../../lib/format.js'
+import { rupiah, tanggalPanjang } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
-import { useKoreksi } from '../../lib/useKoreksi.js'
-import KoreksiDosenModal from '../../components/KoreksiDosenModal.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import ProfilHonorCard from '../../components/ProfilHonorCard.vue'
 
 // backTo: alamat halaman yang membuka detail ini (Kembali selalu ke sana).
 // tampilKerjaSama: tidak dipakai lagi (kartu tarif di bagian atas dihapus); prop dibiarkan agar pemanggil lama tidak error.
 // id kosong = detail milik dosen yang sedang login (role Dosen).
-const props = defineProps({ id: String, backTo: String, periode: String, tampilKerjaSama: Boolean, milikSendiri: Boolean })
+const props = defineProps({ id: String, backTo: String, periode: String, tampilKerjaSama: Boolean, milikSendiri: Boolean, minggu: String })
 const router = useRouter()
+const route = useRoute()
 const base = useBase()
 
 const detail = ref(null)
@@ -26,22 +25,27 @@ async function muat() {
   galat.value = ''
   try {
     if (!props.periode) await siapkanPeriode()
-    detail.value = await getDetailHonor(props.milikSendiri ? null : props.id, periodeAktif.value)
+    detail.value = await getDetailHonor(props.milikSendiri ? null : props.id, periodeAktif.value, props.minggu || null)
   } catch (e) {
     detail.value = null
     galat.value = e.message
   }
   selesai.value = true
 }
-onMounted(muat)
-const kor = useKoreksi(muat)
-watch(() => [props.id, periodeAktif.value], muat)
+onMounted(() => {
+  // Perhitungan hanya dibuka per minggu dari Rincian Dosen; total semester sudah ada di kartu "Total honor semester" di sana.
+  if (!props.minggu && props.id && !props.milikSendiri) router.replace({ path: `${base}/data-honor/${props.id}`, query: { periode: props.periode } })
+  else muat()
+})
+watch(() => [props.id, periodeAktif.value, props.minggu], muat)
 const catatanTampil = computed(() => {
   const c = detail.value?.catatan
   if (!c) return ''
   return props.milikSendiri ? 'Sebagian data Anda sedang diperiksa oleh Bidang Keuangan, jadi angka di bawah dapat berubah.' : c
 })
 const baris = computed(() => detail.value?.kelas ?? [])
+const modeMinggu = computed(() => !!detail.value?.minggu)
+const rentang = (m) => (m?.dari ? (m.dari === m.sampai ? tanggalPanjang(m.dari) : `${tanggalPanjang(m.dari)} – ${tanggalPanjang(m.sampai)}`) : '')
 const jumlah = (f) => baris.value.reduce((a, k) => a + k[f], 0)
 const total = computed(() => ({
   wajib: jumlah('wajib'), lebih100: jumlah('lebih100'), lebih50: jumlah('lebih50'), lebih0: jumlah('lebih0'),
@@ -72,10 +76,9 @@ function kembali() {
   <template v-else>
     <div class="bar-atas">
       <button class="kembali" @click="kembali">◂ Kembali</button>
-      <button v-if="kor.bisa.value && id" class="btn btn--ghost btn--sm" type="button" @click="kor.buka(id, dosen.nama)">Koreksi data dosen</button>
     </div>
 
-    <ProfilHonorCard :nama="dosen.nama" :sub="[`${dosen.jabatan} (${dosen.golongan})`, dosen.jurusan].filter(Boolean).join(' · ')" :catatan="catatanTampil" :catatan-judul="milikSendiri ? 'Informasi' : 'Perlu pengecekan'">
+    <ProfilHonorCard :nama="dosen.nama" :sub="modeMinggu ? [rentang(dosen.minggu), dosen.minggu.jabfung, dosen.minggu.golongan ? `Gol ${dosen.minggu.golongan}` : ''].filter(Boolean).join(' · ') : [`${dosen.jabatan} (${dosen.golongan})`, dosen.jurusan].filter(Boolean).join(' · ')" :catatan="catatanTampil" :catatan-judul="milikSendiri ? 'Informasi' : 'Perlu pengecekan'">
       <div class="ket"><span>SKS wajib</span><strong>{{ dosen.sksWajib }}</strong></div>
       <div class="ket"><span>SKS lebih</span><strong><span class="sks-badge">{{ dosen.sksLebih }}</span></strong></div>
       <div class="ket"><span>SKS terlaksana</span><strong>{{ pecah(sksTerlaksana) }}</strong></div>
@@ -130,7 +133,6 @@ function kembali() {
     </section>
     <p class="note">Periode {{ periodeAktif }} · {{ detail.pajakKet }}.</p>
   </template>
-  <KoreksiDosenModal v-if="kor.dibuka.value" :key="kor.dibuka.value.n" :tampil="kor.tampil.value" :dosen-id="kor.dibuka.value.id" :nama="kor.dibuka.value.nama" @close="kor.tutup" @berubah="kor.setelah" />
 </template>
 
 <style scoped>
@@ -154,4 +156,6 @@ function kembali() {
 .rumus small, .tbl small { color: #3f4c4a; font-size: 15px; }
 .rumus-sel { white-space: nowrap; }
 .galat { color: #b42318; }
+.judul-kecil { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+.ket-kecil { color: #4a5755; font-size: 13px; }
 </style>

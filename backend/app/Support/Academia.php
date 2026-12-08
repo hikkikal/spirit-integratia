@@ -35,7 +35,19 @@ final class Academia
         'jenis_kelas' => ['nama_jenis_kelas', 'jenis_kelas'],
         'jml_dosen' => ['jumlah_dosen'],
         'dosen' => ['id_dosen', 'id_sdm', 'dosen_id', 'id_dosen_pengajar', 'dosen'],
+        'id_jenis_kelas' => ['id_jenis_kelas', 'id_jenis_kls'],
     ];
+
+    /** Nilai status_approval yang berarti realisasi pertemuan SUDAH disetujui. Arti sebenarnya belum dikonfirmasi TIK; null/kosong = belum disetujui. */
+    private const SETUJU = ['disetujui', 'approved', 'approve', 'setuju', 'acc', 'sah', 'valid', 'divalidasi', 'diverifikasi', '2', 'true', 'ya', 'y', 'yes'];
+
+    public static function setuju($v): bool
+    {
+        if (is_bool($v)) {
+            return $v;
+        }
+        return is_scalar($v) && in_array(strtolower(trim((string) $v)), self::SETUJU, true);
+    }
 
     private const YA = ['1', 'true', 'ya', 'y', 'yes', 'terlaksana', 'terealisasi', 'selesai', 'sudah', 'done', 'hadir', 'berlangsung'];
 
@@ -161,14 +173,22 @@ final class Academia
     public static function lengkapiIdKelas(array $kelas, array $kelasKuliah): array
     {
         $peta = [];
+        $jenis = [];
         foreach ($kelasKuliah as $b) {
             if (is_array($b) && ! empty($b['id'])) {
-                $peta[strtolower(self::teks($b['id_program_studi'] ?? '')) . '|' . strtolower(self::teks($b['id_matkul'] ?? '')) . '|' . self::norm(self::teks($b['nama_kelas'] ?? ''))] = (string) $b['id'];
+                $kunci = strtolower(self::teks($b['id_program_studi'] ?? '')) . '|' . strtolower(self::teks($b['id_matkul'] ?? '')) . '|' . self::norm(self::teks($b['nama_kelas'] ?? ''));
+                $peta[$kunci] = (string) $b['id'];
+                $jenis[$kunci] = self::teks($b['id_jenis_kelas'] ?? '');
             }
         }
         foreach ($kelas as &$k) {
+            $kunci = strtolower($k['id_prodi']) . '|' . strtolower($k['id_matkul']) . '|' . self::norm($k['kelas']);
             if ($k['id_kelas'] === '') {
-                $k['id_kelas'] = $peta[strtolower($k['id_prodi']) . '|' . strtolower($k['id_matkul']) . '|' . self::norm($k['kelas'])] ?? '';
+                $k['id_kelas'] = $peta[$kunci] ?? '';
+            }
+            // id jenis kelas (menentukan tarif) dari kelas-kuliah bila distribusi tidak memuatnya
+            if (($k['id_jenis_kelas'] ?? '') === '') {
+                $k['id_jenis_kelas'] = $jenis[$kunci] ?? '';
             }
         }
         return $kelas;
@@ -266,6 +286,7 @@ final class Academia
                 'jenis' => self::teks(self::nilai($b, 'jenis_kelas')),
                 'jml_dosen' => is_numeric(self::nilai($b, 'jml_dosen')) ? (int) self::nilai($b, 'jml_dosen') : null,
                 'id_prodi' => self::teks(self::nilai($b, 'id_prodi')),
+                'id_jenis_kelas' => self::teks(self::nilai($b, 'id_jenis_kelas')),
                 'wm' => is_numeric(self::nilai($b, 'wm')) ? (float) self::nilai($b, 'wm') : null,
                 'lebih' => [self::angkaAtauNull(self::nilai($b, 'lebih100')), self::angkaAtauNull(self::nilai($b, 'lebih50')), self::angkaAtauNull(self::nilai($b, 'lebih0'))],
                 'sks' => is_numeric($sks) ? (float) $sks : null,
@@ -293,6 +314,10 @@ final class Academia
                 return (float) $v > 0;
             }
             return in_array(strtolower(self::teks($v)), self::YA, true);
+        }
+        // Tanpa kolom realisasi: status_approval dipakai (0 = belum, 1/2 = sudah). Arti pastinya belum dikonfirmasi TIK.
+        if (isset($b['status_approval']) && is_numeric($b['status_approval'])) {
+            return (float) $b['status_approval'] > 0;
         }
         return null;
     }
@@ -353,6 +378,9 @@ final class Academia
                     $statusJadwal[mb_strtolower($stat)] = ($statusJadwal[mb_strtolower($stat)] ?? 0) + 1;
                 }
                 $pertemuan[] = ['kelas' => $k, 'ke' => self::nilai($b, 'pertemuan_ke'), 'tgl' => $tgl, 'minggu' => is_numeric($mg) ? (int) $mg : null, 'real' => $real,
+                    'setuju' => self::setuju($b['status_approval'] ?? null),
+                    'rinci' => ['tanggal' => $tgl?->format('Y-m-d'), 'jam' => self::teks($b['jam_kuliah'] ?? ''), 'ruang' => self::teks($b['ruang'] ?? ''), 'metode' => self::teks($b['metode'] ?? ''),
+                        'status' => self::teks($b['status'] ?? ''), 'approval' => self::teks($b['status_approval'] ?? '')],
                     'sks_per' => isset($b['sks']) && is_numeric($b['sks']) ? (float) $b['sks'] : null];
             }
         }
@@ -367,7 +395,7 @@ final class Academia
             $catatan[] = 'Status pertemuan pada jadwal akademik: ' . implode(', ', array_map(fn ($k, $v) => "$k ($v)", array_keys($statusJadwal), $statusJadwal)) . '.';
         }
         if ($pertemuan !== [] && ! $adaRealisasi) {
-            $catatan[] = 'Kolom realisasi pertemuan tidak ditemukan pada respons data akademik, sehingga jumlah realisasi tidak dapat dihitung. Lihat contoh respons untuk menambah nama kolom.';
+            $catatan[] = 'Realisasi pertemuan tidak dapat dihitung: respons akademik tidak memuat kolom realisasi maupun status_approval.';
         }
         if ($pertemuan !== [] && ! $adaTanggal && ! $adaMinggu) {
             $catatan[] = 'Jadwal akademik tidak memuat tanggal maupun nomor minggu, jadi pertemuan tidak dapat dikelompokkan per minggu.';
@@ -423,8 +451,13 @@ final class Academia
                 $m['sampai'] = $m['sampai'] === null || $p['tgl'] > $m['sampai'] ? $p['tgl'] : $m['sampai'];
             }
             $kk = &$m['kelas'][$p['kelas']['id_kelas']];
-            $kk ??= ['id_kelas' => $p['kelas']['id_kelas'], 'mk' => $p['kelas']['mk'], 'kelas' => $p['kelas']['kelas'], 'sks' => $p['kelas']['sks'], 'rencana' => 0, 'realisasi' => 0, 'pertemuan' => [], 'sks_pertemuan' => []];
+            $kk ??= ['id_kelas' => $p['kelas']['id_kelas'], 'mk' => $p['kelas']['mk'], 'kelas' => $p['kelas']['kelas'], 'sks' => $p['kelas']['sks'], 'rencana' => 0, 'realisasi' => 0, 'disetujui' => 0, 'jml_dosen' => $p['kelas']['jml_dosen'] ?? null,
+                'id_jenis_kelas' => $p['kelas']['id_jenis_kelas'] ?? '', 'jenis' => $p['kelas']['jenis'] ?? '', 'pertemuan' => [], 'sks_pertemuan' => [], 'daftar' => []];
+            $kk['daftar'][] = $p['rinci'];
             $kk['rencana']++;
+            if ($p['setuju']) {
+                $kk['disetujui']++;
+            }
             if ($p['sks_per'] !== null) {
                 $kk['sks_pertemuan'][] = $p['sks_per'];
             }
@@ -450,10 +483,10 @@ final class Academia
             $rencana = array_sum(array_column($m['kelas'], 'rencana'));
             $real = $adaRealisasi ? array_sum(array_column($m['kelas'], 'realisasi')) : null;
             $keluar[] = [
-                'no' => $m['no'], 'label' => 'Minggu ke-' . $m['no'],
+                'no' => $m['no'], 'label' => (string) $m['no'],
                 'dari' => $m['dari']?->format('Y-m-d'), 'sampai' => $m['sampai']?->format('Y-m-d'),
                 'kelas' => array_values($m['kelas']), 'kategori' => $m['kategori'],
-                'rencana' => $rencana, 'realisasi' => $real,
+                'rencana' => $rencana, 'realisasi' => $real, 'disetujui' => array_sum(array_column($m['kelas'], 'disetujui')),
                 'sks' => round(array_sum(array_map(fn ($c) => (float) ($c['sks'] ?? 0), $m['kelas'])), 2),
             ];
         }
@@ -523,6 +556,48 @@ final class Academia
         $f = fn ($a) => ['bruto' => $a[0], 'pajak' => $a[1], 'netto' => $a[2]];
         return ['minggu' => $minggu, 'total' => ['real' => $adaReal ? $f($total['real']) : null, 'rencana' => $f($total['rencana']),
             'minggu_real' => $adaReal ? $total['minggu_real'] : null, 'minggu_rencana' => $total['minggu_rencana']], 'tanpa_honor' => array_keys($tanpa)];
+    }
+
+    /**
+     * Honor per minggu dari tabel honor_minggu (hasil HonorMinggu: tarif Personalia, jabatan/golongan menurut tanggal). Menggantikan honorMinggu()
+     * bila baris tersedia. "rencana" = proyeksi semua pertemuan terjadwal; "real" = yang dihitung menurut basis (null bila basisnya rencana).
+     * @param list<array> $minggu minggu dari academia_hasil  @param list<object|array> $baris baris honor_minggu  @param list<object|array> $kelasRows baris honor_minggu_kelas
+     */
+    public static function honorMingguTabel(array $minggu, array $baris, array $kelasRows): array
+    {
+        $per = [];
+        foreach ($baris as $b) {
+            $b = (array) $b;
+            $per[(int) $b['minggu']] = $b;
+        }
+        $tanpa = [];
+        foreach ($kelasRows as $k) {
+            $k = (array) $k;
+            if ((int) $k['tarif_per_sks'] === 0) {
+                $tanpa[($k['mata_kuliah'] ?? '') . ' (' . ($k['kelas'] ?? '') . ')'] = true;
+            }
+        }
+        $tot = ['rencana' => [0, 0, 0], 'real' => [0, 0, 0], 'minggu_rencana' => 0, 'minggu_real' => 0];
+        $basis = 'rencana';
+        foreach ($minggu as &$m) {
+            $b = $per[(int) $m['no']] ?? null;
+            $basis = $b['basis'] ?? $basis;
+            $rc = $b ? [(int) $b['bruto_rencana'], (int) $b['pajak_rencana'], (int) $b['netto_rencana']] : [0, 0, 0];
+            $hs = $b ? [(int) $b['bruto'], (int) $b['pajak'], (int) $b['netto']] : [0, 0, 0];
+            $m['honor'] = ['rencana' => ['bruto' => $rc[0], 'pajak' => $rc[1], 'netto' => $rc[2]], 'real' => $basis === 'rencana' ? null : ['bruto' => $hs[0], 'pajak' => $hs[1], 'netto' => $hs[2]]];
+            $m['honor_rinci'] = $b ? ['sks' => (float) $b['sks'], 'sks_wajib' => (float) $b['sks_wajib'], 'sks_lebih' => (float) $b['sks_lebih'], 'jabfung' => $b['jabfung'],
+                'golongan' => $b['golongan'], 'tanggal_acuan' => $b['tanggal_acuan'], 'catatan' => $b['catatan']] : null;
+            foreach ([0, 1, 2] as $i) {
+                $tot['rencana'][$i] += $rc[$i];
+                $tot['real'][$i] += $hs[$i];
+            }
+            $tot['minggu_rencana'] += $rc[0] > 0 ? 1 : 0;
+            $tot['minggu_real'] += $hs[0] > 0 ? 1 : 0;
+        }
+        unset($m);
+        $f = fn ($a) => ['bruto' => $a[0], 'pajak' => $a[1], 'netto' => $a[2]];
+        return ['minggu' => $minggu, 'total' => ['rencana' => $f($tot['rencana']), 'real' => $basis === 'rencana' ? null : $f($tot['real']), 'minggu_rencana' => $tot['minggu_rencana'],
+            'minggu_real' => $basis === 'rencana' ? null : $tot['minggu_real'], 'basis' => $basis], 'tanpa_honor' => array_keys($tanpa)];
     }
 
     // ---------- Pencocokan dengan SISTER ----------

@@ -36,7 +36,7 @@ final class Bentuk
     public static function profil(?object $r): ?array
     {
         return $r === null ? null : [
-            'nama' => $r->nama, 'jabatan' => $r->jabatan, 'jurusan' => $r->jurusan, 'status' => $r->jenis_sdm,
+            'nama' => self::namaRapi($r->nama), 'jabatan' => $r->jabatan, 'jurusan' => $r->jurusan, 'status' => $r->jenis_sdm,
             'statusPegawai' => $r->status_pegawai, 'email' => $r->email, 'nidn' => $r->nidn_samar, 'nip' => $r->nip_samar, 'nuptk' => $r->nuptk_samar,
         ];
     }
@@ -71,6 +71,13 @@ final class Bentuk
     }
 
     /** Padanan detailKelas[id] di mock.js, ditambah ringkasan dan tarif. */
+    /** Nama seragam: huruf awal tiap kata kapital, sisanya kecil ("ADE RAHMA YULY" dan "ade rahma yuly" menjadi "Ade Rahma Yuly"). */
+    public static function namaRapi($n): string
+    {
+        $n = trim(preg_replace('/\s+/u', ' ', (string) $n));
+        return $n === '' ? '' : mb_convert_case($n, MB_CASE_TITLE, 'UTF-8');
+    }
+
     public static function detailHonor(?object $p, array $kelas, array $tarif): ?array
     {
         if ($p === null) {
@@ -83,7 +90,7 @@ final class Bentuk
             }
         }
         return [
-            'nama' => $p->nama, 'golongan' => self::gol($p->golongan),
+            'nama' => self::namaRapi($p->nama), 'golongan' => self::gol($p->golongan),
             'tarifReguler' => $t['Reguler'], 'tarifKerjaSama' => $t['Kerja Sama'],
             'catatan' => $p->catatan ?? null,
             'status' => self::status($p->status_verifikasi),
@@ -103,7 +110,7 @@ final class Bentuk
     public static function dataHonor(array $rows): array
     {
         return array_map(fn ($r) => [
-            'id' => $r->id_dosen, 'nama' => $r->nama, 'jurusan' => $r->jurusan, 'jabatan' => $r->jabatan, 'golongan' => self::gol($r->golongan),
+            'id' => $r->id_dosen, 'nama' => self::namaRapi($r->nama), 'jurusan' => $r->jurusan, 'jabatan' => $r->jabatan, 'golongan' => self::gol($r->golongan),
             'sksWajib' => self::angka($r->sks_wajib), 'sksTerlaksana' => self::angka($r->sks_terlaksana), 'sksLebih' => self::angka($r->sks_lebih),
             'honor' => (int) $r->bruto, 'pajak' => (int) $r->pajak, 'netto' => (int) $r->netto, 'status' => self::status($r->status_verifikasi),
             'simpulan' => $r->simpulan, 'catatan' => $r->catatan ?? null, 'flag' => Perhatian::flagPengajaran($r->catatan ?? null),
@@ -205,6 +212,15 @@ final class Bentuk
     public static function kodeDariFrontend(string $kode): string
     {
         return $kode === 'admin' ? 'admin_input' : $kode;
+    }
+
+    /** Baris tarif Personalia apa adanya: jenis = jenis kelas, kelas = PT/mitra (bila ada), tanpa menebak kategori Reguler/Kerja Sama. */
+    public static function tarifPersonalia(object $t): array
+    {
+        $jab = trim((string) ($t->nama_jabatan ?? '')) ?: '-';
+        $gol = trim((string) ($t->kode_golongan ?? ''));
+        return ['id' => $t->id, 'jenis' => trim((string) ($t->nama_jenis_kelas ?? '')) ?: 'Umum', 'kelas' => trim((string) ($t->nama_pt ?? '')) ?: '-',
+                'jabatan' => $gol !== '' ? "$jab ($gol)" : $jab, 'honor' => (int) round((float) $t->honor), 'sampai' => $t->sampai, 'sumber' => 'personalia'];
     }
 
     public static function tarifAdmin(object $t): array

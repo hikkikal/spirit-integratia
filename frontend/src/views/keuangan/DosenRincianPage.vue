@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch, onMounted } from 'vue'
+import { tanya } from '../../lib/konfirmasi.js'
 import { honorState, siapkanPeriode, tandaiTerverifikasi } from '../../stores/honor.js'
 import { auth } from '../../stores/auth.js'
 import { getRincianDosen } from '../../services/data.js'
@@ -30,12 +31,20 @@ const dosen = computed(() => rincian.value && { id: props.id, nama: rincian.valu
 // Verifikasi dilakukan di halaman Detail Honor (satu tempat saja); halaman ini hanya menampilkan statusnya.
 const kelas = computed(() => rincian.value?.kelas ?? [])
 const minggu = computed(() => rincian.value?.minggu ?? [])
-const detailTo = () => ({ path: `${base}/data-honor/${props.id}/detail`, query: { periode: honorState.periode } })
+const detailTo = (m) => ({ path: `${base}/data-honor/${props.id}/detail`, query: { periode: honorState.periode, ...(m ? { minggu: m.no } : {}) } })
 const pertemuanTo = (m) => ({ path: `${base}/data-honor/${props.id}/pertemuan`, query: { periode: honorState.periode, ...(m ? { minggu: m.no } : {}) } })
 // Verifikasi dilakukan di halaman ini, bersama kartu total honor. Hanya Bidang Keuangan; backend memeriksa ulang.
 const bisaVerifikasi = computed(() => auth.user?.role === 'keuangan')
 const memverifikasi = ref(false)
 async function verif() {
+  const ya = await tanya({
+    judul: 'Verifikasi honor dosen ini?',
+    isi: `${dosen.value?.nama ?? 'Dosen ini'}: honor semester ini akan dikunci sebagai terverifikasi dan tidak ikut dihitung ulang oleh sinkronisasi.`,
+    peringatan: 'Verifikasi tidak dapat dibatalkan.',
+    centang: ['Saya sudah memeriksa rincian honor, SKS, dan tarifnya.', 'Saya paham verifikasi ini final dan tidak bisa dibatalkan.'],
+    ya: 'Verifikasi honor',
+  })
+  if (!ya) return
   memverifikasi.value = true
   galat.value = ''
   try {

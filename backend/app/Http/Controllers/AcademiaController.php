@@ -45,7 +45,11 @@ class AcademiaController extends Controller
     {
         $hitung = DB::select(self::HITUNG, ['id' => $id, 'smt' => $smt]);
         $d['banding'] = Academia::banding($d['kelas'], DB::select(self::SISTER, ['id' => $id, 'smt' => $smt]), $hitung);
-        $h = Academia::honorMinggu($d['minggu'], $hitung);
+        $baris = DB::select('SELECT minggu, sks::text AS sks, sks_wajib::text AS sks_wajib, sks_lebih::text AS sks_lebih, jabfung, golongan, tanggal_acuan::text AS tanggal_acuan,
+            bruto, pajak, netto, bruto_rencana, pajak_rencana, netto_rencana, basis, catatan FROM honor_minggu WHERE id_dosen = :id AND id_smt = :smt', ['id' => $id, 'smt' => $smt]);
+        $h = $baris
+            ? Academia::honorMingguTabel($d['minggu'], $baris, DB::select('SELECT mata_kuliah, kelas, tarif_per_sks FROM honor_minggu_kelas WHERE id_dosen = :id AND id_smt = :smt', ['id' => $id, 'smt' => $smt]))
+            : Academia::honorMinggu($d['minggu'], $hitung);   // belum ada honor mingguan (sinkronisasi belum dijalankan): perhitungan semester lama
         $d['minggu'] = $h['minggu'];
         $d['total'] = $h['total'];
         $d['tanpa_honor'] = $h['tanpa_honor'];

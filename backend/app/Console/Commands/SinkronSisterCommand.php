@@ -5,16 +5,19 @@ namespace App\Console\Commands;
 use App\Support\AkademikKlien;
 use App\Support\Kueri;
 use App\Support\SinkronAkademik;
+use App\Support\SinkronLog;
 use App\Support\SinkronSister;
 use App\Support\SisterKlien;
+use App\Support\TokenSso;
 use Illuminate\Console\Command;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Menarik data dari SISTER dan menyimpannya (dosen, pengajaran, BKD, non-pengajaran). Sama dengan tombol Sinkronisasi,
- * tetapi bisa dijadwalkan (routes/console.php: Schedule::command('sinkron:sister')->dailyAt('01:00');) atau dicoba untuk sedikit dosen.
+ * Menarik data dari SISTER dan menyimpannya (pengajaran, BKD, non-pengajaran) untuk dosen yang ada di database (sumber: Personalia).
+ * Dari tombol Sinkronisasi, Personalia dan Academia ikut ditarik dengan token SSO pengguna. Dijalankan manual atau terjadwal, hanya SISTER yang
+ * ditarik (tidak ada token SSO), memakai daftar dosen yang sudah ada.
  *   php artisan sinkron:sister                       periode terbaru yang belum terkunci
  *   php artisan sinkron:sister 20252 --maks=3         uji coba 3 dosen
  *   php artisan sinkron:sister 20252 --id-sdm=<uuid>  satu dosen tertentu
@@ -113,7 +116,37 @@ class SinkronSisterCommand extends Command
                 return self::FAILURE;
             }
         }
-        $this->info("Sinkronisasi {$smt->label} ({$smt->id_smt}) dimulai…");
+        SinkronLog::$t0 = microtime(true);
+        SinkronAkademikCommand::tulisLog($this, $id, "Sinkronisasi {$smt->label} ({$smt->id_smt}) dimulai: " . SinkronLog::total() . ' langkah, urut Personalia (1-4), Academia (5-9), SISTER (10-21), lalu hitung honor (22).');
+        // Token SSO pengguna yang menekan tombol (dititipkan controller; dibaca sekali). Tanpa token (perintah manual/terjadwal) langkah Personalia dan Academia dilewati.
+        $tok = TokenSso::ambil($id);
+        $token = $tok['token'] ?? null;
+        // Langkah pertama: dosen, tarif, jurusan dan prodi dari Personalia/AcademiaV2. SISTER lalu memakai daftar dosen ini.
+        $mulaiSemua = microtime(true);
+        $hasilPersonalia = SinkronAkademikCommand::tarikPersonalia($this, $id, $token, (int) $this->option('maks'));
+        if (! $hasilPersonalia['ok']) {
+            $jumlahDosen = (int) (DB::selectOne("SELECT count(*) AS n FROM dosen WHERE jenis_sdm = 'Dosen'" . ($this->option('semua-status') ? '' : " AND status_aktif = 'Aktif'"))->n ?? 0);
+            if ($jumlahDosen === 0) {
+                $pesan = 'Langkah Personalia gagal: ' . ($hasilPersonalia['pesan'] ?: 'tidak ada data dosen yang tersimpan') . '. Sinkronisasi SISTER dihentikan karena tabel dosen masih kosong.';
+                DB::update(Kueri::SINKRON_SELESAI, [
+                    'status' => 'gagal',
+                    'durasi' => max(1, (int) round(microtime(true) - $mulaiSemua)),
+                    'pesan' => $pesan,
+                    'id' => $id,
+                ]);
+                $this->error($pesan);
+                return self::FAILURE;
+            }
+            $this->warn("Personalia gagal ({$hasilPersonalia['pesan']}), melanjutkan SISTER dengan {$jumlahDosen} dosen yang sudah ada di database.");
+        }
+        // Langkah kedua: tarik distribusi SKS, jadwal pertemuan, dan rekap penghasilan dari Academia (dasar honor utama).
+        SinkronAkademikCommand::tarik($this, $id, $smt->id_smt, (int) $this->option('maks'), $token);
+        if ((DB::selectOne(Kueri::SINKRON_BY_ID, ['id' => $id])->status ?? null) !== 'berjalan') {
+            $this->error('Sinkronisasi dihentikan: barisnya sudah ditutup.');
+            return self::FAILURE;
+        }
+
+        // Langkah ketiga: tarik validasi beban lebih BKD & kelebihan non-pengajaran dari SISTER.
         (new SinkronSister(DB::connection()->getPdo(), new SisterKlien(config('sister')), [
             'id_sdm' => array_filter((array) $this->option('id-sdm')), 'maks' => (int) $this->option('maks'),
             // Banyak semester lama bisa jauh lebih lama dari satu periode: tanpa batas waktu per semester pada mode --dari.
@@ -127,10 +160,9 @@ class SinkronSisterCommand extends Command
 
         $r = DB::selectOne(Kueri::SINKRON_BY_ID, ['id' => $id]);
         if ($r->status === 'berhasil') {
-            // Sesudah SISTER berhasil: tarik juga data akademik (jadwal, pertemuan, kalender). Kegagalannya tidak mengubah hasil SISTER.
-            SinkronAkademikCommand::tarik($this, $id, $smt->id_smt);
-            // Terakhir: honor semua dosen dihitung otomatis dari data terbaru (menjadi endpoint 18 di log).
+            // Langkah keempat: honor mingguan (Academia + tarif Personalia) & non-pengajaran dihitung otomatis (endpoint 18).
             SinkronAkademikCommand::hitungHonor($this, $id, $smt->id_smt);
+            SinkronAkademikCommand::tulisLog($this, $id, 'SINKRONISASI SELESAI: seluruh langkah berhasil dalam ' . SinkronLog::waktu(microtime(true) - SinkronLog::$t0) . '.');
         }
         foreach (DB::select(Kueri::SINKRON_EP, ['id' => $id]) as $e) {
             $this->line(sprintf('  %2d. %-36s %-9s %6s rekord%s', $e->no, $e->nama, $e->status, $e->rekord, $e->keterangan ? "  ({$e->keterangan})" : ''));

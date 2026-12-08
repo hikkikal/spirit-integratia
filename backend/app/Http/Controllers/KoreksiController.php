@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Bentuk;
-use App\Support\HitungHonor;
+use App\Support\HonorMinggu;
 use App\Support\HitungNonPengajaran;
 use App\Support\KoreksiDosen as K;
 use Illuminate\Http\Request;
@@ -123,7 +123,7 @@ class KoreksiController extends Controller
             $reset = DB::update(K::RESET_PENGAJARAN, ['id' => $id, 'smt' => $p->id_smt]) + DB::delete(K::RESET_NP, ['id' => $id, 'smt' => $p->id_smt]);
             $baca = fn (string $sql, array $b) => DB::select($sql, $b);
             $tulis = function (string $sql, array $b) { DB::statement($sql, $b); };
-            $h = HitungHonor::hitungPeriode($baca, $tulis, $p->id_smt, $id);
+            $h = HonorMinggu::hitungPeriode($baca, $tulis, $p->id_smt, $id);
             HitungNonPengajaran::hitungPeriode($baca, $tulis, $p->id_smt, $id);
             $info['dihitungUlang'] = true;
             $info['verifikasiDireset'] = $reset > 0;

@@ -13,9 +13,10 @@ export async function getPeriode() {
   return (await api('/periode')).data
 }
 
-export async function getDaftarDosen(periode) {
-  if (USE_MOCK) return dosenMock.map((d) => ({ ...d }))
-  return (await api('/data-honor', { query: q(periode) })).data.dosen
+export async function getDaftarDosen(periode, semua = false) {
+  if (USE_MOCK) return { dosen: dosenMock.map((d) => ({ ...d })), tanpaJabatan: 0 }
+  const r = (await api('/data-honor', { query: { ...q(periode), ...(semua ? { semua: 1 } : {}) } })).data
+  return { dosen: r.dosen, tanpaJabatan: r.tanpaJabatan ?? 0 }
 }
 
 export async function getDashboard(periode) {
@@ -36,7 +37,7 @@ export async function getDashboard(periode) {
 }
 
 // Detail honor per kelas. id kosong = milik dosen yang sedang login.
-export async function getDetailHonor(id, periode) {
+export async function getDetailHonor(id, periode, minggu = null) {
   if (USE_MOCK) {
     const det = detailKelas[id || 'B']
     if (!det) return null
@@ -49,7 +50,7 @@ export async function getDetailHonor(id, periode) {
     }
   }
   const [h, p] = await Promise.all([
-    api(id ? `/data-honor/${id}/detail` : '/dosen/honor', { query: q(periode) }).then((r) => r.data).catch((e) => { if (e.status === 404) return null; throw e }),
+    api(id ? `/data-honor/${id}/detail` : '/dosen/honor', { query: { ...q(periode), ...(id && minggu ? { minggu } : {}) } }).then((r) => r.data).catch((e) => { if (e.status === 404) return null; throw e }),
     api(id ? `/data-honor/${id}` : '/dosen/profil', { query: q(periode) }).then((r) => r.data),
   ])
   if (!h) return null
@@ -59,6 +60,7 @@ export async function getDetailHonor(id, periode) {
     sksWajib: h.sksWajib, sksLebih: h.sksLebih, tarifReguler: h.tarifReguler, tarifKerjaSama: h.tarifKerjaSama,
     pajakKet: 'pajak sesuai golongan (sementara, belum dikonfirmasi)',
     sksTerlaksana: h.sksTerlaksana,
+    mingguan: h.mingguan ?? [], minggu: h.minggu ?? null,
     kelas: h.kelas.map((k) => ({ mk: k.mk, prodi: k.prodi, jenis: k.jenis, sks: k.sks, tarif: k.tarif, wajib: k.wajib, lebih100: k.lebih100, lebih50: k.lebih50, lebih0: k.lebih0, subtotal: k.bruto, pajak: k.pajak, honor: k.netto })),
   }
 }

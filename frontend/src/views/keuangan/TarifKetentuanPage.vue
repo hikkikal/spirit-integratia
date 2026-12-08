@@ -5,8 +5,8 @@ import { getTarifDaftar, getTarifNonPengajaran } from '../../services/tarif.js'
 import { BATAS_100 as B100, BATAS_50 as B50, TARIF_PAJAK as PAJAK0 } from '../../lib/honor.js'
 import { rupiah, tanggalPanjang, hariIni } from '../../lib/format.js'
 
-// Tarif & Ketentuan untuk Bidang Keuangan dan Pimpinan. HANYA LIHAT: tarif diambil dari master tarif yang sama dengan
-// halaman Master Tarif milik Admin Input, dan hanya Admin Input yang dapat mengubahnya.
+// Tarif & Ketentuan untuk Bidang Keuangan dan Pimpinan. HANYA LIHAT: tarif honor SKS berasal dari Personalia
+// (sama dengan halaman Master Tarif milik Admin Input) dan tidak dapat diubah di sistem ini.
 const api = ref(null)
 const daftar = ref([])
 const tarifNp = ref([])
@@ -35,7 +35,8 @@ const cari = ref('')
 const filterJenis = ref('')
 const filterJabatan = ref('')
 const tampil = ref(50)
-const aktif = (t) => t.sampai >= hariIni()
+const aktif = (t) => !t.sampai || t.sampai >= hariIni()
+const jenisOpsi = computed(() => [...new Set(daftar.value.map((t) => t.jenis))].sort())
 const jabatanOpsi = computed(() => [...new Set(daftar.value.map((t) => t.jabatan).filter(Boolean))].sort())
 const hasil = computed(() => {
   const q = cari.value.trim().toLowerCase()
@@ -44,9 +45,8 @@ const hasil = computed(() => {
     (!filterJenis.value || t.jenis === filterJenis.value) &&
     (!filterJabatan.value || t.jabatan === filterJabatan.value))
 })
-const kerjaSama = computed(() => daftar.value.filter((t) => t.jenis === 'Kerja Sama'))
-const mitra = computed(() => new Set(kerjaSama.value.map((t) => t.kelas.split(' - ').pop())).size)
-const reguler = computed(() => daftar.value.filter((t) => t.jenis === 'Reguler').length)
+const jumlahMitra = computed(() => new Set(daftar.value.map((t) => t.kelas).filter((k) => k !== '-')).size)
+const jumlahAktif = computed(() => daftar.value.filter(aktif).length)
 
 // ---------- Dokumen referensi ----------
 const dokumen = ref([])
@@ -63,7 +63,7 @@ async function buka(d) {
 
 <template>
   <h1 class="page-title">Tarif & Ketentuan</h1>
-  <p class="page-sub">Dasar perhitungan honor SKS lebih dan kegiatan pendidikan. Halaman ini hanya untuk dilihat; tarif diubah oleh Admin Input.</p>
+  <p class="page-sub">Dasar perhitungan honor SKS lebih dan kegiatan pendidikan. Halaman ini hanya untuk dilihat; tarif berasal dari Personalia.</p>
 
   <section class="panel blok">
     <h2>Aturan SKS lebih mengajar</h2>
@@ -84,8 +84,8 @@ async function buka(d) {
       <h2>Tarif honor SKS lebih mengajar</h2>
       <div class="filter">
         <label class="fld"><span>Cari</span><input v-model="cari" type="search" placeholder="Kelas, mitra, jabatan" /></label>
-        <label class="fld"><span>Jenis Tarif</span>
-          <select v-model="filterJenis"><option value="">Semua Jenis</option><option>Kerja Sama</option><option>Reguler</option></select>
+        <label class="fld"><span>Jenis Kelas</span>
+          <select v-model="filterJenis"><option value="">Semua Jenis</option><option v-for="j in jenisOpsi" :key="j">{{ j }}</option></select>
         </label>
         <label class="fld"><span>Jabatan/Golongan</span>
           <select v-model="filterJabatan"><option value="">Semua jabatan</option><option v-for="j in jabatanOpsi" :key="j">{{ j }}</option></select>
@@ -94,20 +94,20 @@ async function buka(d) {
     </div>
     <div class="kartu3">
       <div class="stat"><div class="stat__lbl">Total Tarif</div><div class="stat__val">{{ daftar.length }}</div></div>
-      <div class="stat"><div class="stat__lbl">Kerja Sama</div><div class="stat__val">{{ kerjaSama.length }}</div><div class="stat__sub">{{ mitra }} mitra</div></div>
-      <div class="stat"><div class="stat__lbl">Reguler</div><div class="stat__val">{{ reguler }}</div></div>
+      <div class="stat"><div class="stat__lbl">Masih Berlaku</div><div class="stat__val">{{ jumlahAktif }}</div></div>
+      <div class="stat"><div class="stat__lbl">PT / Mitra</div><div class="stat__val">{{ jumlahMitra }}</div></div>
     </div>
     <p v-if="galat" class="galat" role="alert">{{ galat }}</p>
     <div class="scroll-x scroll-box">
       <table class="tbl tbl--line">
-        <thead><tr><th>Jenis</th><th>Jenis Kelas</th><th>Jabatan / Golongan</th><th class="r">Honor per SKS</th><th>Berlaku s.d.</th><th>Status</th></tr></thead>
+        <thead><tr><th>Jenis Kelas</th><th>PT / Mitra</th><th>Jabatan / Golongan</th><th class="r">Honor</th><th>Berlaku s.d.</th><th>Status</th></tr></thead>
         <tbody>
           <tr v-if="muat"><td colspan="6" class="kosong">Memuat…</td></tr>
           <tr v-else-if="!hasil.length"><td colspan="6" class="kosong">Tidak ada tarif yang cocok.</td></tr>
           <tr v-for="t in hasil.slice(0, tampil)" :key="t.id">
             <td>{{ t.jenis }}</td><td>{{ t.kelas }}</td><td>{{ t.jabatan }}</td>
             <td class="r">{{ rupiah(t.honor) }}</td>
-            <td class="tgl">{{ tanggalPanjang(t.sampai) }}</td>
+            <td class="tgl">{{ t.sampai ? tanggalPanjang(t.sampai) : 'Tanpa batas' }}</td>
             <td><span class="st" :class="aktif(t) ? 'st--on' : 'st--off'">{{ aktif(t) ? 'AKTIF' : 'KEDALUWARSA' }}</span></td>
           </tr>
         </tbody>

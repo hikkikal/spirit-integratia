@@ -18,7 +18,7 @@ const bersama = [
   { path: 'dashboard', name: 'dashboard', component: Dashboard },
   { path: 'data-honor', name: 'data-honor', component: DataHonor },
   { path: 'data-honor/:id', name: 'data-honor-rincian', component: DosenRincian, props: true },
-  { path: 'data-honor/:id/detail', name: 'data-honor-detail', component: DetailHonor, props: (r) => ({ id: r.params.id, periode: r.query.periode }) },
+  { path: 'data-honor/:id/detail', name: 'data-honor-detail', component: DetailHonor, props: (r) => ({ id: r.params.id, periode: r.query.periode, minggu: r.query.minggu }) },
   { path: 'data-honor/:id/pertemuan', name: 'data-honor-pertemuan', component: Pertemuan, props: (r) => ({ id: r.params.id, periode: r.query.periode, minggu: r.query.minggu }) },
   { path: 'non-pengajaran', name: 'non-pengajaran', component: NonPengajaran },
   { path: 'non-pengajaran/:id', name: 'non-pengajaran-detail', component: NonPengajaranDetail, props: true },

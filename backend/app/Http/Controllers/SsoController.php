@@ -115,16 +115,19 @@ class SsoController extends Controller
         $request->session()->put('oidc_id_token', $idToken);
         $request->session()->put('oidc_access_token', $access);
         $request->session()->put('oidc_access_exp', time() + (int) ($token['expires_in'] ?? 0));
+        $request->session()->put('oidc_scope', (string) ($token['scope'] ?? ''));   // scope yang benar-benar diberikan SSO (untuk diagnosis)
         DB::insert(Kueri::LOG, ['pelaku' => $u->id_user, 'aksi' => 'Login SSO', 'objek' => 'peran ' . $roles[0] . ($pakai['baru'] ? ' (akun dosen dibuat otomatis)' : ''), 'peran' => $roles[0], 'status' => 'berhasil']);
 
         return ['data' => ['nip' => $u->username, 'name' => $u->nama, 'role' => $roles[0], 'roles' => $roles]];
     }
 
-    /** Keluar dari Integratia; sesi SSO PNJ ikut diakhiri lewat end_session_endpoint bila tersedia. */
+    /** Keluar dari Integratia; sesi SSO PNJ ikut diakhiri lewat end_session_endpoint hanya bila OIDC_POST_LOGOUT_URI diatur. */
     public function logout(Request $request)
     {
         $url = null;
-        if ($request->session()->get('via_sso')) {
+        // Sesi CAS PNJ hanya diakhiri bila alamat kembali ke Integratia (OIDC_POST_LOGOUT_URI) sudah diatur; tanpa itu CAS menahan pengguna di
+        // halamannya sendiri. Jadi tanpa pengaturan itu, keluar = sesi Integratia berakhir lalu kembali ke halaman login Integratia.
+        if ($request->session()->get('via_sso') && config('oidc.post_logout_uri')) {
             try {
                 $meta = $this->metadata();
                 $url = Oidc::urlLogout($meta['end_session_endpoint'] ?? null, $request->session()->get('oidc_id_token'), config('oidc.post_logout_uri'));

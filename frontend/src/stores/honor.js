@@ -15,6 +15,8 @@ export const honorState = reactive({
   periode: periodeTersimpan() || periodeOptions[0],
   periodeOptions: [...periodeOptions],
   dosen: [],
+  semua: false,
+  tanpaJabatan: 0,
   muat: false,
   galat: '',
   terkunci: {}, // { 'Ganjil 2026/2027': true }
@@ -45,7 +47,9 @@ export async function muatDaftar() {
   honorState.galat = ''
   try {
     await siapkanPeriode()
-    honorState.dosen = await getDaftarDosen(honorState.periode)
+    const r = await getDaftarDosen(honorState.periode, honorState.semua)
+    honorState.dosen = r.dosen
+    honorState.tanpaJabatan = r.tanpaJabatan
   } catch (e) {
     honorState.galat = e.message || 'Gagal memuat data.'
     honorState.dosen = []

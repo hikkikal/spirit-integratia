@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\HitungHonor;
+use App\Support\HonorMinggu;
 use App\Support\HitungNonPengajaran;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +20,7 @@ class HitungController extends Controller
         $tulis = function (string $sql, array $b) { DB::statement($sql, $b); };
         try {
             [$h, $np] = DB::transaction(fn () => [
-                HitungHonor::hitungPeriode($baca, $tulis, $p->id_smt),
+                HonorMinggu::hitungPeriode($baca, $tulis, $p->id_smt),
                 HitungNonPengajaran::hitungPeriode($baca, $tulis, $p->id_smt),
             ]);
         } catch (\DomainException $e) {

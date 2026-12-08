@@ -2,9 +2,10 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import ModalAdmin from './ModalAdmin.vue'
 import { honorState } from '../stores/honor.js'
-import { getKoreksi, ubahJabatan, ubahGolongan, tambahTugas, hapusTugas, pulihkanTugas, kelompokTugas } from '../services/koreksi.js'
+import { getKoreksi, ubahGolongan, tambahTugas, hapusTugas, pulihkanTugas, kelompokTugas } from '../services/koreksi.js'
 
-// Popup data dosen: jabatan fungsional, golongan, dan tugas tambahan. Koreksi satu per satu, alasan wajib, tercatat di log.
+// Popup data dosen: golongan dan tugas tambahan. Koreksi satu per satu, alasan wajib, tercatat di log.
+// Jabatan fungsional tidak ditampilkan dan tidak dapat diubah di sini: tarif memakai jabatan dari Personalia (riwayat per tanggal). Golongan dan jabatan kini dari Personalia.
 const props = defineProps({ dosenId: { type: String, required: true }, nama: String, tampil: { type: Boolean, default: true } })
 const emit = defineEmits(['close', 'berubah'])
 
@@ -13,8 +14,8 @@ const muat = ref(true)
 const galat = ref('')
 const hasil = ref(null)        // ringkasan hitung ulang setelah menyimpan
 const proses = ref(false)
-const aktif = ref(null)        // { jenis: 'jabatan'|'golongan'|'tambah'|'hapus'|'pulihkan', tugas? }
-const f = reactive({ jabatan: '', golongan: '', nama: '', kelompok: '', unit: '', mulai: '', selesai: '', alasan: '' })
+const aktif = ref(null)        // { jenis: 'golongan'|'tambah'|'hapus'|'pulihkan', tugas? }
+const f = reactive({ golongan: '', nama: '', kelompok: '', unit: '', mulai: '', selesai: '', alasan: '' })
 
 const periode = () => honorState.periode
 async function ambil() {
@@ -29,7 +30,6 @@ function buka(jenis, tugas = null) {
   aktif.value = { jenis, tugas }
   galat.value = ''
   f.alasan = ''
-  f.jabatan = d.value?.jabatan.manual ? d.value.jabatan.id ?? '' : ''
   f.golongan = d.value?.golongan.manual ? d.value.golongan.nilai ?? '' : ''
   f.nama = ''; f.unit = ''; f.mulai = ''; f.selesai = ''
   f.kelompok = jenis === 'kelompok' && tugas?.kelompokManual ? String(tugas.kelompok) : ''
@@ -50,8 +50,7 @@ async function simpan() {
   const a = f.alasan.trim()
   const { jenis, tugas } = aktif.value
   try {
-    const r = jenis === 'jabatan' ? await ubahJabatan(props.dosenId, f.jabatan, a, periode())
-      : jenis === 'golongan' ? await ubahGolongan(props.dosenId, f.golongan, a, periode())
+    const r = jenis === 'golongan' ? await ubahGolongan(props.dosenId, f.golongan, a, periode())
       : jenis === 'tambah' ? await tambahTugas(props.dosenId, { nama: f.nama.trim(), kelompok: f.kelompok, unit: f.unit, mulai: f.mulai, selesai: f.selesai }, a, periode())
       : jenis === 'kelompok' ? await kelompokTugas(props.dosenId, tugas.id, f.kelompok, a, periode())
       : jenis === 'hapus' ? await hapusTugas(props.dosenId, tugas.id, a, periode())
@@ -67,7 +66,7 @@ async function simpan() {
 }
 
 const tanggal = (t) => (t.mulai || t.selesai ? `${t.mulai ?? '…'} s/d ${t.selesai ?? 'sekarang'}` : 'tanpa tanggal')
-const labelAksi = { jabatan: 'Ubah jabatan fungsional', golongan: 'Ubah golongan', tambah: 'Tambah tugas tambahan', kelompok: 'Tentukan kelompok tugas', hapus: 'Hapus / abaikan tugas', pulihkan: 'Berlakukan kembali tugas' }
+const labelAksi = { golongan: 'Ubah golongan', tambah: 'Tambah tugas tambahan', kelompok: 'Tentukan kelompok tugas', hapus: 'Hapus / abaikan tugas', pulihkan: 'Berlakukan kembali tugas' }
 </script>
 
 <template>
@@ -85,21 +84,10 @@ const labelAksi = { jabatan: 'Ubah jabatan fungsional', golongan: 'Ubah golongan
       <section class="blok">
         <div class="baris">
           <div>
-            <h3>Jabatan fungsional</h3>
-            <p class="nilai"><template v-if="d.jabatan.nama">{{ d.jabatan.nama }}</template><span v-else class="kosong">Belum ditentukan</span>
-              <span v-if="d.jabatan.manual" class="tag tag--gray">dikoreksi manual</span></p>
-          </div>
-          <button class="btn btn--ghost btn--sm" type="button" :disabled="!!aktif" @click="buka('jabatan')">Ubah</button>
-        </div>
-      </section>
-
-      <section class="blok">
-        <div class="baris">
-          <div>
             <h3>Golongan</h3>
             <p class="nilai"><template v-if="d.golongan.nilai">Gol {{ d.golongan.nilai }}</template><span v-else class="kosong">Belum ditentukan</span>
               <span v-if="d.golongan.manual" class="tag tag--gray">dikoreksi manual</span>
-              <span v-else-if="d.golongan.nilai" class="tag tag--off">turunan dari jabatan</span></p>
+              <span v-else-if="d.golongan.nilai" class="tag tag--off">dari Personalia</span></p>
           </div>
           <button class="btn btn--ghost btn--sm" type="button" :disabled="!!aktif" @click="buka('golongan')">Ubah</button>
         </div>
@@ -136,11 +124,8 @@ const labelAksi = { jabatan: 'Ubah jabatan fungsional', golongan: 'Ubah golongan
 
       <form v-if="aktif" class="form" @submit.prevent="simpan">
         <h3>{{ labelAksi[aktif.jenis] }}<template v-if="aktif.tugas">: {{ aktif.tugas.jenis }}</template></h3>
-        <label v-if="aktif.jenis === 'jabatan'">Jabatan fungsional
-          <select v-model="f.jabatan"><option value="">Kembali ke data SISTER</option><option v-for="o in d.opsiJabatan" :key="o.id" :value="o.id">{{ o.nama }}</option></select>
-        </label>
         <label v-if="aktif.jenis === 'golongan'">Golongan
-          <select v-model="f.golongan"><option value="">Turunan dari jabatan</option><option v-for="g in d.opsiGolongan" :key="g" :value="g">Gol {{ g }}</option></select>
+          <select v-model="f.golongan"><option value="">Kembali ke data Personalia</option><option v-for="g in d.opsiGolongan" :key="g" :value="g">Gol {{ g }}</option></select>
         </label>
         <label v-if="aktif.jenis === 'kelompok'">Kelompok tugas
           <select v-model="f.kelompok">
@@ -174,7 +159,7 @@ const labelAksi = { jabatan: 'Ubah jabatan fungsional', golongan: 'Ubah golongan
       </form>
       <p v-else-if="galat" class="galat" role="alert">{{ galat }}</p>
 
-      <p v-if="d.koreksiTerakhir" class="sub akhir">Koreksi jabatan/golongan terakhir oleh {{ d.koreksiTerakhir.oleh || '-' }}, {{ d.koreksiTerakhir.waktu }}.</p>
+      <p v-if="d.koreksiTerakhir" class="sub akhir">Koreksi golongan terakhir oleh {{ d.koreksiTerakhir.oleh || '-' }}, {{ d.koreksiTerakhir.waktu }}.</p>
     </template>
   </ModalAdmin>
 </template>

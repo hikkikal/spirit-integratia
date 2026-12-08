@@ -8,8 +8,6 @@ import { useHitung } from '../../lib/useHitung.js'
 import { useTabel, teks, angka } from '../../lib/useTabel.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
-import { useKoreksi } from '../../lib/useKoreksi.js'
-import KoreksiDosenModal from '../../components/KoreksiDosenModal.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import PeriodeSelect from '../../components/PeriodeSelect.vue'
 import ThUrut from '../../components/ThUrut.vue'
@@ -29,7 +27,7 @@ onMounted(muatDaftar)
 
 const { bisaHitung, menghitung, info: infoHitung, galat: galatHitung, hitung } = useHitung(muatDaftar)
 watch(() => honorState.periode, muatDaftar)
-const kor = useKoreksi(muatDaftar)
+const ubahSemua = () => { honorState.semua = !honorState.semua; muatDaftar() }
 
 const hasil = computed(() =>
   honorState.dosen.filter(
@@ -70,6 +68,11 @@ const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) =
       <h2>Daftar dosen</h2>
       <input v-model="cari" class="cari" type="search" placeholder="Cari nama dosen" aria-label="Cari nama dosen" />
     </div>
+    <p v-if="honorState.tanpaJabatan || honorState.semua" class="ket-daftar">
+      <template v-if="!honorState.semua">{{ honorState.tanpaJabatan }} dosen disembunyikan karena belum punya jabatan fungsional dan honornya Rp0.</template>
+      <template v-else>Menampilkan juga dosen tanpa jabatan fungsional ({{ honorState.tanpaJabatan }}).</template>
+      <button type="button" class="btn btn--ghost btn--sm" @click="ubahSemua">{{ honorState.semua ? 'Sembunyikan' : 'Tampilkan' }}</button>
+    </p>
     <div class="scroll-x">
       <table class="tbl tbl--line">
         <thead>
@@ -82,7 +85,7 @@ const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) =
             <td class="r">{{ rupiah(d.honor) }}</td>
             <td><span class="simpulan" :title="d.simpulan || ''">{{ d.simpulan || '–' }}</span><span v-if="d.catatan" class="tanda" :title="d.catatan">⚑ ada catatan</span></td>
             <td><StatusBadge :status="d.status" /></td>
-            <td class="aksi-sel" style="white-space:nowrap"><RouterLink :to="`${base}/data-honor/${d.id}`" class="btn btn--ghost btn--sm">Detail</RouterLink> <button v-if="kor.bisa.value" type="button" class="btn btn--ghost btn--sm" @click="kor.buka(d.id, d.nama)">Koreksi</button></td>
+            <td class="aksi-sel" style="white-space:nowrap"><RouterLink :to="`${base}/data-honor/${d.id}`" class="btn btn--ghost btn--sm">Detail</RouterLink></td>
           </tr>
           <tr v-if="honorState.muat"><td colspan="9" class="kosong">Memuat…</td></tr>
           <tr v-else-if="honorState.galat"><td colspan="9" class="kosong" role="alert">{{ honorState.galat }}</td></tr>
@@ -92,7 +95,6 @@ const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) =
     </div>
     <Pager :tabel="tabel" />
   </section>
-  <KoreksiDosenModal v-if="kor.dibuka.value" :key="kor.dibuka.value.n" :tampil="kor.tampil.value" :dosen-id="kor.dibuka.value.id" :nama="kor.dibuka.value.nama" @close="kor.tutup" @berubah="kor.setelah" />
 </template>
 
 <style scoped>
@@ -115,4 +117,5 @@ h2 { font-size: 20px; margin: 0 auto 0 0; }
 .cekbar { background: #fff4d6; border-radius: 8px; padding: 8px 14px; margin: 0 0 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .tanda { display: block; font-size: 15px; color: #8a5a00; margin-top: 2px; cursor: help; }
 .galat { margin: -12px 0 16px; color: #b42318; }
+.ket-daftar { margin: 4px 0 10px; color: #4a5755; font-size: 15px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 </style>
