@@ -284,13 +284,25 @@ final class SinkronAkademik
             $this->selesaiEp($id, 17, $m, count($kalender), $catatanKal);
         }
 
-        // 22) rekap penghasilan dosen (data pembayaran Academia; memakai parameter size=100)
+        // 22) rekap penghasilan dosen (data pembayaran Academia).
+        // Endpoint ini bernama "bydosen": tanpa parameter dosen server menghitung semua dosen sekaligus dan sering 504 (gateway timeout).
+        // Jadi: coba massal dengan halaman kecil dulu; kalau gagal, ambil per dosen (parameter dosen=id_sdm) untuk dosen yang punya kelas.
         $this->log(SinkronLog::mulai(22));
         $m22 = microtime(true);
         $rekapBayar = [];
         $galat22 = null;
-        for ($h22 = 1; $h22 <= 40; $h22++) {
-            $r22 = $get('/academia/public/rekap-penghasilan-dosen-bydosen', ['id_tahun_akademik' => $smt, 'page' => $h22, 'size' => 100]);
+        $simpan22 = function (array $rows) use (&$rekapBayar): void {
+            foreach ($rows as $row22) {
+                $idDos22 = (string) ($row22['id_sdm'] ?? $row22['id_dosen'] ?? $row22['dosen'] ?? '');
+                if ($idDos22 !== '') {
+                    $rekapBayar[$idDos22][] = $row22;
+                }
+            }
+        };
+        $ukuran22 = 25;
+        for ($h22 = 1; $h22 <= 80; $h22++) {
+            $this->denyut();
+            $r22 = $get('/academia/public/rekap-penghasilan-dosen-bydosen', ['id_tahun_akademik' => $smt, 'page' => $h22, 'size' => $ukuran22]);
             if ($r22['status'] === 401) {
                 $this->periksa(['status' => 401, 'path' => '/academia/public/rekap-penghasilan-dosen-bydosen']);
             }
@@ -302,15 +314,43 @@ final class SinkronAkademik
             if ($rows22 === []) {
                 break;
             }
-            foreach ($rows22 as $row22) {
-                $idDos22 = (string) ($row22['id_sdm'] ?? $row22['id_dosen'] ?? $row22['dosen'] ?? '');
-                if ($idDos22 !== '') {
-                    $rekapBayar[$idDos22][] = $row22;
+            $simpan22($rows22);
+            $tot22 = Academia::totalHalaman($r22['json']);
+            if (count($rows22) < $ukuran22 || ($tot22 !== null && $h22 >= $tot22)) {
+                break;
+            }
+        }
+        if ($galat22 !== null) {
+            $this->log("Endpoint rekap penghasilan: pengambilan massal gagal (HTTP $galat22), beralih ke per dosen");
+            $daftar22 = array_keys($perDosen);
+            $total22 = count($daftar22);
+            $n22 = 0;
+            $gagal22 = 0;
+            foreach ($daftar22 as $dId22) {
+                $this->denyut();
+                if ($n22 > 0 && $n22 % 25 === 0) {
+                    $this->log(SinkronLog::kemajuan('/academia/public/rekap-penghasilan-dosen-bydosen', 'dosen', $n22, $total22, $m22));
+                }
+                $n22++;
+                if (isset($rekapBayar[$perDosen[$dId22]['sdm']])) {
+                    continue;
+                }
+                $rr = $get('/academia/public/rekap-penghasilan-dosen-bydosen', ['dosen' => $perDosen[$dId22]['sdm'], 'id_tahun_akademik' => $smt, 'page' => 1, 'size' => 100]);
+                if ($rr['status'] === 401) {
+                    $this->periksa(['status' => 401, 'path' => '/academia/public/rekap-penghasilan-dosen-bydosen']);
+                }
+                if ($rr['status'] < 200 || $rr['status'] >= 300) {
+                    $gagal22++;
+                    continue;
+                }
+                $rows = Academia::daftar($rr['json']);
+                foreach ($rows as $row) {
+                    $rekapBayar[$perDosen[$dId22]['sdm']][] = $row;
                 }
             }
-            $tot22 = Academia::totalHalaman($r22['json']);
-            if (count($rows22) < 100 || ($tot22 !== null && $h22 >= $tot22)) {
-                break;
+            $galat22 = ($rekapBayar === [] && $gagal22 > 0) ? $galat22 : null;
+            if ($gagal22 > 0 && $rekapBayar !== []) {
+                $this->log("Rekap penghasilan: $gagal22 dosen gagal diambil, sisanya berhasil");
             }
         }
         if ($galat22 !== null && $rekapBayar === []) {

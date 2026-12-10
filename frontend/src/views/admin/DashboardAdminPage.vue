@@ -35,18 +35,23 @@ const persen = ref(0)
 // Panel log di bawah progress bar: catatan proses dari server (Endpoint x/22, waktu terpakai, perkiraan sisa).
 const barisLog = ref([])
 const kotakLog = ref(null)
+const galatLog = ref('')
 async function muatBaris(id) {
   try {
     const b = await getBarisSinkron(id)
     if (idDipantau !== null && idDipantau !== id) return
     const dekatDasar = !kotakLog.value || kotakLog.value.scrollHeight - kotakLog.value.scrollTop - kotakLog.value.clientHeight < 60
     barisLog.value = b
+    galatLog.value = ''
     if (dekatDasar) {
       await nextTick()
       if (kotakLog.value) kotakLog.value.scrollTop = kotakLog.value.scrollHeight
     }
-  } catch {
-    // log hanya pelengkap: gagal dibaca tidak boleh mengganggu pemantauan
+  } catch (e) {
+    // log hanya pelengkap: gagal dibaca tidak mengganggu pemantauan, tetapi alasannya ditampilkan di panel
+    galatLog.value = e?.status === 404
+      ? 'Log belum bisa dibaca (404). Pastikan rute GET /sinkron/{id}/baris sudah ditambahkan di routes/api.php lalu jalankan php artisan route:clear.'
+      : `Log belum bisa dibaca: ${e?.message || 'galat tidak diketahui'}`
   }
 }
 const langkah = ref(Array(LANGKAH.length).fill('menunggu'))
@@ -159,6 +164,7 @@ async function jalankan(e) {
   persen.value = 0
   logId.value = null
   barisLog.value = []
+  galatLog.value = ''
   langkah.value = ['berjalan', ...Array(LANGKAH.length - 1).fill('menunggu')]
   status.value = 'berjalan'
   try {
@@ -209,8 +215,10 @@ async function jalankan(e) {
         <span class="persen__isi" :class="{ 'persen__isi--gagal': status === 'gagal' }" :style="{ width: persen + '%' }"></span>
       </div>
       <div class="persen__angka">{{ persen }}%</div>
-      <section v-if="barisLog.length" class="logpanel" aria-label="Log proses sinkronisasi">
+      <section v-if="status !== 'siap' || barisLog.length" class="logpanel" aria-label="Log proses sinkronisasi">
         <div class="logpanel__judul">Log proses <span>{{ barisLog.length }} baris terakhir</span></div>
+        <p v-if="galatLog" class="logpanel__pesan logpanel__pesan--galat">{{ galatLog }}</p>
+        <p v-else-if="!barisLog.length" class="logpanel__pesan">Menunggu baris log pertama dari server…</p>
         <div ref="kotakLog" class="logpanel__isi" role="log" aria-live="off">
           <div v-for="(b, i) in barisLog" :key="i" class="logbaris" :class="'logbaris--' + b.tingkat">
             <time>{{ b.waktu }}</time><span>{{ b.pesan }}</span>
@@ -293,6 +301,8 @@ async function jalankan(e) {
 .logpanel { margin: 0 0 16px; border: 1px solid #d7e1df; border-radius: 10px; background: #0f1b1a; overflow: hidden; }
 .logpanel__judul { display: flex; justify-content: space-between; padding: 8px 12px; background: #17302d; color: #cfe6e2; font-size: 13px; font-weight: 600; }
 .logpanel__judul span { font-weight: 400; opacity: .75; }
+.logpanel__pesan { margin: 0; padding: 10px 12px; color: #cfe6e2; font-size: 13px; }
+.logpanel__pesan--galat { color: #ffb4a8; }
 .logpanel__isi { max-height: 260px; overflow-y: auto; padding: 8px 12px; font: 12.5px/1.55 ui-monospace, Consolas, monospace; color: #d6e4e1; }
 .logbaris { display: flex; gap: 10px; white-space: pre-wrap; word-break: break-word; }
 .logbaris time { color: #7f9c97; flex: none; }

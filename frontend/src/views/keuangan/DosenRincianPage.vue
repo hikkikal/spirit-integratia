@@ -67,7 +67,7 @@ async function verif() {
     </div>
 
     <RincianPeriode
-      :nama="rincian.profil.nama" :jabatan="rincian.profil.jabatan" :prodi="rincian.profil.prodi" :email="rincian.profil.email"
+      :nama="rincian.profil.nama" :jabatan="rincian.profil.jabatan" :prodi="rincian.profil.prodi" :struktural="rincian.profil.struktural" :wajib-ket="rincian.ringkasan.wajibKet" :email="rincian.profil.email"
       :total-kelas="rincian.ringkasan.totalKelas" :terlaksana="rincian.ringkasan.sksTerlaksana" :wajib="rincian.ringkasan.sksWajib" :lebih="rincian.ringkasan.sksLebih" :catatan="rincian.ringkasan.catatan"
       :minggu="minggu" :detail-to="detailTo" :pertemuan-to="pertemuanTo" :dosen-id="id" :periode="honorState.periode"
     >

@@ -1,11 +1,11 @@
 -- =============================================================================
--- INTEGRATIA PNJ — Skrip Sinkronisasi & Upgrade Skema Lengkap (s.d. Migrasi 15)
+-- INTEGRATIA PNJ — Skrip Sinkronisasi & Upgrade Skema Lengkap (s.d. Migrasi 16)
 -- =============================================================================
 -- Dirancang untuk dijalankan LANGSUNG di atas database `integratia` yang SUDAH ADA
 -- (aman diulang, TIDAK menghapus data pengguna / hasil sinkronisasi, bebas DO $$ BEGIN
 -- sehingga 100% aman dijalankan di HeidiSQL maupun psql).
 --
--- Mencakup seluruh pembaruan dari skema lama hingga migrasi_14.sql:
+-- Mencakup seluruh pembaruan dari skema lama hingga migrasi_16.sql:
 --   • Kolom tambahan di perhitungan, sinkronisasi, dosen, users, tugas_tambahan_dosen,
 --     kegiatan_nonpengajaran, dan jurusan
 --   • Constraint jenis kegiatan ('Lainnya') & sumber tugas tambahan

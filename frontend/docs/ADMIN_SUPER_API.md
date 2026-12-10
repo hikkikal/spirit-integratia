@@ -17,4 +17,6 @@ Aturan yang dijaga server (jawaban 422 dengan pesan): minimal satu role; role di
 tidak boleh mencabut Admin Super dari akun sendiri; harus tersisa minimal satu Admin Super aktif; tidak boleh menonaktifkan akun sendiri atau Admin Super.
 Akun nonaktif langsung ditolak (403) di semua rute berperan walau sesinya masih ada. Setiap perubahan tercatat di `log_aktivitas` (satu baris per role yang ditambah/dihapus).
 
-Belum ada: menambah pengguna baru (halaman belum memintanya; akun SSO baru didaftarkan lewat `db/daftar_akun_sso.sql`).
+Belum ada: menambah pengguna baru (halaman belum memintanya; akun SSO baru didaftarkan lewat SQL, lihat `db/README.md` bagian 4).
+
+Daftar rute terbaru ada di [`docs/API.md`](../../docs/API.md) (bagian 7).

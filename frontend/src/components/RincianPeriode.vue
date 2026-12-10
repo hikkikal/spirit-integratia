@@ -8,6 +8,8 @@ defineProps({
   nama: String,
   jabatan: String,
   prodi: String,
+  struktural: String,
+  wajibKet: String,
   email: String,
   totalKelas: { type: [Number, String], default: '-' },
   terlaksana: Number,
@@ -27,8 +29,8 @@ defineProps({
     <svg class="ava" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="#000" stroke-width="1.6" /><circle cx="12" cy="9" r="3.2" /><path d="M5.5 18.5c1.3-3 3.6-4.4 6.5-4.4s5.2 1.4 6.5 4.4c-1.8 1.9-4 2.8-6.5 2.8s-4.7-.9-6.5-2.8z" /></svg>
     <div>
       <h2>{{ nama }}</h2>
-      <p>{{ jabatan }} · {{ prodi }}</p>
-      <p>{{ email }}</p>
+      <p>{{ [jabatan, prodi, struktural].filter(Boolean).join(' · ') }}</p>
+      <p v-if="email && email !== '-'">{{ email }}</p>
       <p v-if="catatan" class="catatan" role="note"><strong>Perlu pengecekan:</strong> {{ catatan }}</p>
     </div>
   </section>
@@ -36,7 +38,7 @@ defineProps({
   <section class="grid cards">
     <div class="stat"><div class="stat__lbl">Total Kelas</div><div class="stat__val">{{ totalKelas }}</div><div class="stat__sub">{{ totalKelas }} mata kuliah</div></div>
     <div class="stat"><div class="stat__lbl">SKS terlaksana</div><div class="stat__val">{{ terlaksana }}</div></div>
-    <div class="stat"><div class="stat__lbl">SKS Wajib</div><div class="stat__val">{{ wajib }}</div><div class="stat__sub">{{ jabatan }}</div></div>
+    <div class="stat"><div class="stat__lbl">SKS Wajib</div><div class="stat__val">{{ wajib }}</div><div class="stat__sub">{{ wajibKet || jabatan }}</div></div>
     <div class="stat"><div class="stat__lbl">SKS lebih</div><div class="stat__val">{{ lebih }}</div><div class="stat__sub">{{ terlaksana }}-{{ wajib }}</div></div>
   </section>
 

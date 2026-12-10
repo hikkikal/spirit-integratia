@@ -50,12 +50,22 @@ class KeuanganController extends Controller
         abort_if($profil === null, 404, 'Dosen tidak ditemukan.');
         $ringkas = DB::selectOne(Kueri::PERHITUNGAN, ['id' => $id, 'smt' => $p->id_smt]);
         $kelas = Bentuk::kelasPeriode(DB::select(Kueri::KELAS_PERIODE, ['id' => $id, 'smt' => $p->id_smt]));
+        $st = DB::selectOne(Kueri::STRUKTURAL, ['id' => $id]);
+        $struktural = $st && $st->struktural ? trim($st->struktural . ($st->level_struktural && ! str_contains($st->struktural, $st->level_struktural) ? ' (' . $st->level_struktural . ')' : '')) : null;
+        $profil['struktural'] = $struktural;
+        $sumber = $ringkas->sumber_sks_wajib ?? null;
+        $wajibKet = match ($sumber) {
+            'manual' => 'Diatur manual oleh Keuangan',
+            'tugas_tambahan' => 'Jabatan struktural / tugas tambahan' . ($struktural ? ': ' . $struktural : ''),
+            'default' => 'Dosen biasa (tanpa jabatan struktural)',
+            default => null,
+        };
         return ['data' => [
             'periode' => $p->label, 'profil' => $profil, 'kelas' => $kelas,
             'ringkasan' => ['totalKelas' => count($kelas), 'sksTerlaksana' => Bentuk::angka($ringkas->sks_terlaksana ?? null),
                             'sksWajib' => Bentuk::angka($ringkas->sks_wajib ?? null), 'sksLebih' => Bentuk::angka($ringkas->sks_lebih ?? null),
                             'status' => Bentuk::status($ringkas->status_verifikasi ?? null),
-                            'catatan' => $ringkas->catatan ?? null],
+                            'catatan' => $ringkas->catatan ?? null, 'wajibKet' => $wajibKet],
             'mingguan' => [],
         ]];
     }

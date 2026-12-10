@@ -5,6 +5,7 @@ import { LABEL_CEK } from '../../lib/perhatian.js'
 import { honorState, siapkanPeriode } from '../../stores/honor.js'
 import { USE_MOCK } from '../../services/api.js'
 import { useHitung } from '../../lib/useHitung.js'
+import HasilHitung from '../../components/HasilHitung.vue'
 import { useTabel, teks, angka } from '../../lib/useTabel.js'
 import { getNpDaftar } from '../../services/nonpengajaran.js'
 import { JENIS_KEGIATAN } from '../../data/nonpengajaran.js'
@@ -56,7 +57,7 @@ async function muatData() {
 onMounted(muatData)
 watch(() => honorState.periode, muatData)
 const kor = useKoreksi(muatData)
-const { bisaHitung, menghitung, info: infoHitung, galat: galatHitung, hitung } = useHitung(muatData)
+const { bisaHitung, menghitung, info: infoHitung, galat: galatHitung, rincian: rincianHitung, hitung } = useHitung(muatData)
 
 const jurusan = computed(() => [...new Set(semua.value.map((d) => d.jurusan).filter(Boolean))].sort())
 // Cari nama dosen dan pilihan jenis kegiatan (boleh banyak) dikerjakan di browser; periode diambil dari server.
@@ -89,8 +90,7 @@ const tampil = (d) => ({ awal: d.jenis.slice(0, 2), sisa: Math.max(0, d.jenis.le
       <button v-if="bisaHitung" class="btn" type="button" :disabled="menghitung" @click="hitung">{{ menghitung ? 'Menghitung…' : 'Hitung ulang' }}</button>
     </div>
   </div>
-  <p v-if="infoHitung" class="info" role="status">{{ infoHitung }}</p>
-  <p v-if="galatHitung" class="galat" role="alert">{{ galatHitung }}</p>
+  <HasilHitung :info="infoHitung" :galat="galatHitung" :rincian="rincianHitung" judul-rincian="Tarif belum ditemukan" />
 
   <section class="cards" aria-label="Ringkasan">
     <div class="kartu"><span>Dosen dengan kegiatan</span><strong>{{ ringkas.dosen }}</strong></div>

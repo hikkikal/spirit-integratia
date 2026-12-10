@@ -79,6 +79,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/sinkron', [AdminInputController::class, 'riwayat']);
         Route::post('/sinkron', [AdminInputController::class, 'mulai'])->middleware('throttle:10,1');
         Route::get('/sinkron/{id}/status', [AdminInputController::class, 'status'])->whereUuid('id');
+        Route::get('/sinkron/{id}/baris', [AdminInputController::class, 'baris'])->whereUuid('id');
         Route::get('/sinkron/{id}', [AdminInputController::class, 'log'])->whereUuid('id');
 
         Route::get('/tarif', [AdminInputController::class, 'tarif']);

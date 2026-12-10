@@ -23,8 +23,12 @@ final class Kueri
 
     // Dosen
     public const PROFIL = "SELECT v.nama, v.jabatan, v.jurusan, v.jenis_sdm, v.status_pegawai, v.nidn_samar, v.nip_samar, v.nuptk_samar,
-        (SELECT u.email FROM users u WHERE u.id_dosen = v.id_dosen ORDER BY (u.metode_login = 'lokal'), u.username LIMIT 1) AS email
+        (SELECT u.email FROM users u WHERE u.id_dosen = v.id_dosen ORDER BY (u.metode_login = 'lokal'), u.username LIMIT 1) AS email,
+        (SELECT d.homebase_nama FROM dosen d WHERE d.id_dosen = v.id_dosen) AS homebase
         FROM v_profil_dosen v WHERE v.id_dosen = :id";
+    public const STRUKTURAL = "SELECT coalesce((SELECT r.nilai FROM riwayat_kepegawaian r WHERE r.id_dosen = d.id_dosen AND r.jenis = 'struktural' AND r.berlaku_sampai IS NULL
+            ORDER BY r.berlaku_mulai DESC NULLS LAST, r.id DESC LIMIT 1), d.jabatan_struktural) AS struktural, d.level_struktural
+        FROM dosen d WHERE d.id_dosen = :id";
     public const RIWAYAT = "SELECT pr.label AS periode, p.sks_wajib, p.sks_terlaksana, p.sks_lebih, p.sks_100, p.sks_50, p.sks_0,
         p.bruto, p.pajak, p.netto, p.status_verifikasi
         FROM perhitungan p JOIN periode pr USING (id_smt) WHERE p.id_dosen = :id ORDER BY p.id_smt DESC";

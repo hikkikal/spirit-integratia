@@ -58,10 +58,10 @@ Middleware: `peran:keuangan,pimpinan,admin`.
 | Method & Endpoint | Query / Path | Keterangan |
 | :--- | :--- | :--- |
 | `GET /dashboard` | `?periode=...` | Ringkasan verifikasi pengajaran & non-pengajaran, Bruto/Pajak/Neto, anomali *Perlu perhatian*, rekap jurusan |
-| `GET /data-honor` | `?periode=&jurusan=&q=` | Daftar honor seluruh dosen (membaca `v_data_honor` termasuk `catatan`) |
-| `GET /data-honor/{id}` | UUID `id`, `?periode=` | Ringkasan profil & kelas satu dosen |
-| `GET /data-honor/{id}/detail` | UUID `id`, `?periode=` | Detail honor per kelas (membaca `v_detail_honor_kelas` dari `honor_minggu_kelas`) |
-| `GET /data-honor/{id}/academia` | UUID `id`, `?periode=` | Jadwal pertemuan & rincian honor per minggu dosen |
+| `GET /data-honor` | `?periode=&jurusan=&q=&semua=` | Daftar honor seluruh dosen (membaca `v_data_honor` termasuk `catatan`). Secara bawaan dosen tanpa jabatan fungsional dan berhonor Rp0 (umumnya tendik) disembunyikan dan jumlahnya dikembalikan sebagai `tanpaJabatan`; `semua=1` menyertakan mereka. Nama dosen dinormalkan huruf kapital di awal tiap kata. |
+| `GET /data-honor/{id}` | UUID `id`, `?periode=` | Ringkasan profil & kelas satu dosen. Profil memuat jabatan fungsional, prodi (homebase Personalia), jurusan, dan jabatan struktural; kartu ringkasan memuat `wajibKet` (asal SKS wajib: jabatan struktural/tugas tambahan, dosen biasa, atau manual) dan daftar `mingguan` (rentang tanggal, SKS, bruto/neto per minggu). |
+| `GET /data-honor/{id}/detail` | UUID `id`, `?periode=`, `?minggu=` | Detail honor per kelas (membaca `v_detail_honor_kelas` dari `honor_minggu_kelas`). Tanpa `minggu`: ringkasan semester, dengan SKS dari minggu beban penuh dan rupiah jumlah semua minggu. Dengan `minggu=N`: kelas, SKS (100%/50%/0%), tarif, subtotal, pajak, dan honor minggu itu saja. |
+| `GET /data-honor/{id}/academia` | UUID `id`, `?periode=` | Jadwal pertemuan & rincian honor per minggu dosen, plus perbandingan SKS dan pertemuan Academia vs SISTER per kelas. Realisasi pertemuan dibaca dari `status_approval` (0 = belum, lebih dari 0 = sudah; arti ini asumsi dari respons Academia dan belum dikonfirmasi TIK). Daftar pertemuan memuat tanggal, jam, ruang, metode, dan approval. |
 | `GET /non-pengajaran` | `?periode=&jurusan=&jenis=&q=` | Daftar dosen dengan kegiatan non-pengajaran |
 | `GET /non-pengajaran/{id}` | UUID `id`, `?periode=` | Detail kegiatan non-pengajaran satu dosen |
 | `GET /laporan`, `GET /laporan/data` | `?periode=&jurusan=` | Data rekap laporan pengajaran & non-pengajaran |
@@ -72,7 +72,7 @@ Middleware: `peran:keuangan,pimpinan,admin`.
 
 | Method & Endpoint | Peran | Keterangan |
 | :--- | :--- | :--- |
-| `POST /hitung-honor?periode=...` | `keuangan` (6/mnt) | Hitung ulang honor mingguan (`HonorMinggu`) & non-pengajaran berstatus `draf` |
+| `POST /hitung-honor?periode=...` | `keuangan` (6/mnt) | Hitung ulang honor mingguan (`HonorMinggu`) & non-pengajaran berstatus `draf`. Respons `data`: `periode`, `dihitung`, `dilewati {terverifikasi, terkunci, disesuaikan}`, `nonPengajaran`, dan `tanpaTarif` (daftar kelas/kegiatan yang tidak dihitung karena tarif belum ditemukan; UI menampilkannya di jendela terpisah). |
 | `POST /data-honor/{id}/verifikasi` | `keuangan` | Menandai honor pengajaran dosen sebagai `terverifikasi` |
 | `POST /non-pengajaran/{id}/verifikasi` | `keuangan` | Menandai honor non-pengajaran dosen sebagai `terverifikasi` |
 | `GET /laporan/ekspor` | `keuangan,admin` (20/mnt) | Unduh laporan `?periode=&format=xlsx\|pdf` (XLSX butuh ekstensi PHP `zip`) |
@@ -90,8 +90,10 @@ Middleware: `peran:keuangan,pimpinan,admin`.
 | `GET /admin/sinkron` | Riwayat sinkronisasi |
 | `POST /admin/sinkron` | `{ periode? }` (10/mnt) — Menjalankan sinkronisasi 22 endpoint (Personalia → Academia → SISTER → Hitung Honor) memakai token SSO pengguna |
 | `GET /admin/sinkron/{id}/status` | Polling 7 langkah progres dan persentase sinkronisasi |
+| `GET /admin/sinkron/{id}/baris` | Baris log proses (`storage/logs/sinkron.log`) milik satu sinkronisasi untuk panel log dashboard, boleh dibaca selagi berjalan. Respons `data`: paling banyak 400 baris terakhir `[{waktu, pesan, tingkat: mulai\|selesai\|lewat\|gagal\|info}]` dari 2 MB terakhir berkas log. 404 bila id tidak ada. |
 | `GET /admin/sinkron/{id}` | Log rinci 22 endpoint beserta jumlah rekord dan keterangan |
 | `GET /admin/tarif` | Daftar tarif honor dari **`tarif_honor_personalia`** (sumber Personalia, hanya-baca di UI) |
+| `POST /admin/tarif`, `PUT /admin/tarif/{id}` | Rute tarif master lama yang masih terdaftar di backend tetapi tidak dipakai UI (tarif kini bersumber dari Personalia dan hanya-baca). Jangan dipakai untuk klien baru. |
 | `GET /admin/tarif-np`, `PUT /admin/tarif-np/{kode}` | Lihat & ubah 9 tarif non-pengajaran SBM 23/2026 (`tarif_iii <= tarif_iv`) |
 | `GET/POST/PATCH/DELETE /admin/perdir*` | Pengelolaan dokumen Perdir PDF di storage privat (maks. 20 MB) |
 

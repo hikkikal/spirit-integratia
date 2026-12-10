@@ -5,6 +5,7 @@ import { honorState, siapkanPeriode } from '../../stores/honor.js'
 import { getAcademia } from '../../services/academia.js'
 import { getDetailHonor } from '../../services/data.js'
 import { tanggalPanjang } from '../../lib/format.js'
+import PerhitunganMinggu from '../../components/PerhitunganMinggu.vue'
 import { useBase } from '../../lib/useBase.js'
 
 // Pertemuan dan pencocokan kelas dengan SISTER, untuk satu minggu (atau semua kelas bila minggu tidak dipilih).
@@ -25,8 +26,8 @@ async function muat() {
     data.value = await getAcademia(props.id || null, periodeAktif.value)
     // Kelebihan SKS minggu ini: hasil hitung Integratia (Academia tidak mengenal beban lebih)
     hitungMinggu.value = null
-    if (props.id && props.minggu) {
-      try { hitungMinggu.value = await getDetailHonor(props.id, periodeAktif.value, props.minggu) } catch { hitungMinggu.value = null }
+    if (props.minggu) {
+      try { hitungMinggu.value = await getDetailHonor(props.id || null, periodeAktif.value, props.minggu) } catch { hitungMinggu.value = null }
     }
   } catch (e) {
     data.value = null
@@ -35,7 +36,7 @@ async function muat() {
   selesai.value = true
 }
 onMounted(muat)
-watch(() => [props.id, periodeAktif.value], muat)
+watch(() => [props.id, periodeAktif.value, props.minggu], muat)
 
 const mg = computed(() => (props.minggu ? (data.value?.minggu ?? []).find((m) => String(m.no) === String(props.minggu)) : null))
 const norm = (x) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -87,7 +88,7 @@ const approval = (v) => APPROVAL[v] ?? [v ? `Approval ${v}` : '–', 'info']
   <template v-else>
     <div class="bar-atas"><button class="kembali" type="button" @click="kembaliKe">◂ Kembali</button></div>
 
-    <h1 class="judul">Pertemuan</h1>
+    <h1 class="judul">{{ mg ? 'Rincian minggu' : 'Pertemuan' }}</h1>
     <p v-if="mg" class="sub">{{ rentang(mg) }}<template v-if="mg.kategori"> · {{ mg.kategori }}</template> · {{ periodeAktif }}</p>
     <p v-else class="sub">Semua minggu · {{ periodeAktif }}</p>
 
@@ -98,6 +99,8 @@ const approval = (v) => APPROVAL[v] ?? [v ? `Approval ${v}` : '–', 'info']
       <div class="kr" :class="{ beda: jumlahSepihak }"><span>Hanya di satu sumber</span><strong>{{ jumlahSepihak }}</strong></div>
       <div class="kr"><span>Pertemuan</span><strong>{{ daftarPertemuan.length }}</strong></div>
     </div>
+
+    <PerhitunganMinggu v-if="hitungMinggu" :detail="hitungMinggu" />
 
     <section class="panel">
       <div class="bar">

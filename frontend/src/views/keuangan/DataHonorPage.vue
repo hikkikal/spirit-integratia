@@ -5,6 +5,7 @@ import { LABEL_CEK } from '../../lib/perhatian.js'
 import { honorState, muatDaftar } from '../../stores/honor.js'
 import { USE_MOCK } from '../../services/api.js'
 import { useHitung } from '../../lib/useHitung.js'
+import HasilHitung from '../../components/HasilHitung.vue'
 import { useTabel, teks, angka } from '../../lib/useTabel.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
@@ -25,7 +26,7 @@ const filterJurusan = ref(USE_MOCK ? 'Teknik Informatika dan Komputer' : '')
 const jurusan = computed(() => [...new Set(honorState.dosen.map((d) => d.jurusan).filter(Boolean))].sort().map((nama) => ({ nama })))
 onMounted(muatDaftar)
 
-const { bisaHitung, menghitung, info: infoHitung, galat: galatHitung, hitung } = useHitung(muatDaftar)
+const { bisaHitung, menghitung, info: infoHitung, galat: galatHitung, rincian: rincianHitung, hitung } = useHitung(muatDaftar)
 watch(() => honorState.periode, muatDaftar)
 const ubahSemua = () => { honorState.semua = !honorState.semua; muatDaftar() }
 
@@ -58,8 +59,7 @@ const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) =
       <button v-if="bisaHitung" class="btn" type="button" :disabled="menghitung" @click="hitung">{{ menghitung ? 'Menghitung…' : 'Hitung ulang' }}</button>
     </div>
   </div>
-  <p v-if="infoHitung" class="info" role="status">{{ infoHitung }}</p>
-  <p v-if="galatHitung" class="galat" role="alert">{{ galatHitung }}</p>
+  <HasilHitung :info="infoHitung" :galat="galatHitung" :rincian="rincianHitung" judul-rincian="Tarif belum ditemukan" />
 
   <p v-if="cek" class="cekbar">Menampilkan data yang ditandai: <strong>{{ LABEL_CEK[cek] || cek }}</strong> <button type="button" class="btn btn--ghost btn--sm" @click="hapusCek">Tampilkan semua</button></p>
 

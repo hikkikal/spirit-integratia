@@ -1,86 +1,99 @@
 # Panduan Basis Data Integratia (`db/`)
 
-Integratia menggunakan **PostgreSQL 14+** dengan skema yang dikelola langsung melalui berkas SQL (jangan jalankan `php artisan migrate`).
+Integratia menggunakan **PostgreSQL 14+** dengan skema yang dikelola langsung melalui berkas SQL. **Jangan jalankan `php artisan migrate`** (migrasi Laravel di `backend/database/migrations/` hanya membuat tabel bawaan framework dan tidak dipakai untuk skema aplikasi).
 
-## 1\. Berkas di Folder Ini
+## 1. Berkas di Folder Ini
 
-* **`integratia\_db.sql`** — Skrip penyelarasan skema lengkap. Aman dijalankan ulang di HeidiSQL (`F9`) maupun `psql` tanpa menghapus data yang sudah ada.
+| Berkas | Fungsi |
+| :--- | :--- |
+| `integratia_db.sql` | Skrip penyelarasan skema lengkap **sampai migrasi 16**: kolom tambahan, tabel baru (`tarif_nonpengajaran`, `academia_hasil`, `prodi_academia`, `tarif_honor_personalia`, `riwayat_kepegawaian`, `honor_minggu`, `honor_minggu_kelas`, `ref_jabstruk_personalia`, `rekap_penghasilan_academia`, dll.), fungsi `samarkan()` dan `kepegawaian_pada()`, serta ke-13 *view* terbaru. Idempoten: aman dijalankan ulang di HeidiSQL (`F9`) maupun `psql`, dan tidak menghapus data pengguna atau hasil sinkronisasi. |
 
-## 2\. Data Referensi Minimal (Database Baru / Kosong)
+> **Penting:** skrip ini **menyelaraskan database yang sudah ada**. Ia mengandaikan tabel dasar (`users`, `roles`, `user_roles`, `dosen`, `periode`, `pengaturan`, `pengaturan_pajak`, `perhitungan`, `sinkronisasi`, dll.) sudah dibuat oleh skema dasar. Skema dasar (`schema.sql`) dan data awalnya (`seed.sql`) **belum ada di repositori ini**, sehingga skrip ini saja belum cukup untuk membangun database dari nol (lihat CHANGELOG, tugas `#3`).
 
-Data dosen, jurusan, prodi, tarif pengajaran, distribusi SKS, jadwal pertemuan, BKD, dan kegiatan non-pengajaran **tidak perlu di-seed** karena seluruhnya ditarik otomatis lewat tombol **Sinkronisasi Data** (Personalia → Academia → SISTER).
+Isi migrasi yang sudah termuat di `integratia_db.sql` (ringkas):
 
-Untuk instalasi baru pada database kosong, cukup isi 5 tabel referensi wajib berikut (ditambah 1 akun SSO Admin Super pertama):
+| Migrasi | Isi |
+| :--- | :--- |
+| 11 | `prodi_academia`, `tarif_honor_personalia`, `riwayat_kepegawaian` |
+| 12 | `honor_minggu`, `honor_minggu_kelas`, pengaturan `basis_honor_minggu` |
+| 13 | `ref_jabstruk_personalia`, `rekap_penghasilan_academia` |
+| 14 | `v_dosen_golongan` (koreksi manual > riwayat Personalia > turunan jabfung) dan `v_detail_honor_kelas` dari `honor_minggu_kelas` |
+| 15 | `dosen.id_jurusan` dikosongkan untuk dosen dari Personalia (homebase adalah prodi, jurusan kembali dari SISTER atau diisi manual) |
+| 16 | `v_detail_honor_kelas` memakai SKS minggu dengan beban penuh (SKS tertinggi) dan menjumlah rupiah semua minggu |
+
+Setelah menjalankan skrip pada database yang sudah berisi data, jalankan **Hitung ulang honor** (atau sinkronisasi penuh) supaya ringkasan semester mengikuti aturan terbaru. Setelah migrasi 15, jalankan sinkronisasi SISTER agar jurusan terisi kembali.
+
+## 2. Menjalankan
+
+```bash
+export PGCLIENTENCODING=UTF8
+psql -U postgres -h 127.0.0.1 -d integratia -f db/integratia_db.sql
+```
+
+Selalu backup dahulu bila database berisi data:
+
+```bash
+pg_dump -U postgres -h 127.0.0.1 -Fc integratia > backup_integratia_$(date +%Y%m%d_%H%M).dump
+```
+
+## 3. Data Referensi Minimal
+
+Data dosen, jurusan, prodi, tarif pengajaran, distribusi SKS, jadwal pertemuan, BKD, dan kegiatan non-pengajaran **tidak perlu di-seed**: seluruhnya ditarik lewat tombol **Sinkronisasi Data** (Personalia → Academia → SISTER). Yang perlu ada sebelum aplikasi dipakai adalah tabel referensi berikut. `tarif_nonpengajaran` dan pengaturan `basis_honor_minggu` sudah diisi oleh `integratia_db.sql`, sisanya diisi dengan skrip di bawah (semua `ON CONFLICT DO NOTHING`, aman diulang).
 
 ```sql
 -- 1) Daftar peran sistem
-INSERT INTO roles (id\_role, kode, nama\_role) VALUES
+INSERT INTO roles (id_role, kode, nama_role) VALUES
   (1, 'dosen',       'Dosen'),
   (2, 'keuangan',    'Bidang Keuangan'),
   (3, 'pimpinan',    'Pimpinan'),
-  (4, 'admin\_input', 'Admin Input'),
-  (5, 'admin\_super', 'Admin Super')
-ON CONFLICT (id\_role) DO NOTHING;
+  (4, 'admin_input', 'Admin Input'),
+  (5, 'admin_super', 'Admin Super')
+ON CONFLICT (id_role) DO NOTHING;
 
--- 2) Aturan dasar perhitungan SKS \& basis honor mingguan
+-- 2) Aturan dasar SKS wajib dan batas pembayaran
 INSERT INTO pengaturan (kunci, nilai, catatan) VALUES
-  ('sks\_wajib\_ds',       '10',      'Perdir 11/2025: dosen biasa (DS)'),
-  ('sks\_wajib\_dt1',      '4',       'Kelompok 1: Direktur'),
-  ('sks\_wajib\_dt2',      '5',       'Kelompok 2: Wakil Direktur, Ketua Jurusan, dst.'),
-  ('sks\_wajib\_dt3',      '6',       'Kelompok 3: Kepala Prodi, dst.'),
-  ('batas\_sks\_100',      '6',       'SKS lebih pertama dibayar 100%'),
-  ('batas\_sks\_50',       '4',       'SKS lebih berikutnya dibayar 50%'),
-  ('basis\_honor\_minggu', 'rencana', 'Basis pertemuan: rencana / realisasi / approval')
+  ('sks_wajib_ds',       '10',      'Perdir 11/2025: dosen biasa (DS)'),
+  ('sks_wajib_dt1',      '4',       'Kelompok 1: Direktur'),
+  ('sks_wajib_dt2',      '5',       'Kelompok 2: Wakil Direktur, Ketua Jurusan, dst.'),
+  ('sks_wajib_dt3',      '6',       'Kelompok 3: Kepala Prodi, dst.'),
+  ('batas_sks_100',      '6',       'SKS lebih pertama dibayar 100%'),
+  ('batas_sks_50',       '4',       'SKS lebih berikutnya dibayar 50%'),
+  ('basis_honor_minggu', 'rencana', 'Basis pertemuan: rencana / realisasi / approval')
 ON CONFLICT (kunci) DO NOTHING;
 
 -- 3) Tarif PPh 21
-INSERT INTO pengaturan\_pajak (golongan, tarif\_pph, catatan) VALUES
+INSERT INTO pengaturan_pajak (golongan, tarif_pph, catatan) VALUES
   ('III', 0.05, 'PPh 21 Golongan III (5%)'),
   ('IV',  0.15, 'PPh 21 Golongan IV (15%)')
 ON CONFLICT (golongan) DO NOTHING;
 
--- 4) Tarif non-pengajaran (SBM Internal PNJ 23/2026)
-INSERT INTO tarif\_nonpengajaran (kode, nama, satuan, tarif\_iv, tarif\_iii, urutan, keterangan) VALUES
-  ('skripsi\_penguji\_proposal',    'Penguji Proposal Skripsi/Tugas Akhir',                      'per mahasiswa',              50000,  44750,  1, 'SBM 23/2026 3.B.1'),
-  ('skripsi\_penguji',             'Penguji Skripsi/Tugas Akhir',                               'per mahasiswa',              75000,  67100,  2, 'SBM 23/2026 3.B.1'),
-  ('skripsi\_pembimbing',          'Pembimbing Skripsi/Tugas Akhir',                            'per mahasiswa',              350000, 310000, 3, 'Lebih dari 1 dosen: 60% / 40%'),
-  ('tesis\_penguji\_proposal',      'Penguji Seminar Proposal Tesis',                            'per mahasiswa',              50000,  44750,  4, 'SBM 23/2026 3.B.2'),
-  ('tesis\_penguji\_hasil',         'Penguji Seminar Hasil Penelitian Tesis',                    'per mahasiswa',              200000, 178950, 5, 'SBM 23/2026 3.B.2'),
-  ('tesis\_pembimbing\_utama',      'Pembimbing Tesis Utama',                                    'per mahasiswa',              750000, 671100, 6, 'Minimal Doktor (S3)'),
-  ('tesis\_pembimbing\_pendamping', 'Pembimbing Tesis Pendamping',                               'per mahasiswa',              500000, 447300, 7, 'Minimal Doktor (S3)'),
-  ('pkl\_pembimbing',              'Pembimbing Magang/Praktik Lapangan/On Job Training',        'per mahasiswa',              200000, 178900, 8, 'SBM 23/2026 3.C'),
-  ('pembimbing\_akademik',         'Pembimbing Akademik',                                       'per mahasiswa per semester', 20000,  17900,  9, 'SBM 23/2026 3.D')
-ON CONFLICT (kode) DO NOTHING;
-
--- 5) Periode semester awal (sesuaikan tahun ajaran aktif)
-INSERT INTO periode (id\_smt, label, semester, tahun\_ajaran) VALUES
+-- 4) Periode semester awal (sesuaikan tahun ajaran aktif; id_smt = tahun awal tahun ajaran + 1 untuk Ganjil atau 2 untuk Genap)
+INSERT INTO periode (id_smt, label, semester, tahun_ajaran) VALUES
   ('20251', 'Ganjil 2025/2026', 'Ganjil', '2025/2026'),
   ('20252', 'Genap 2025/2026',  'Genap',  '2025/2026')
-ON CONFLICT (id\_smt) DO NOTHING;
+ON CONFLICT (id_smt) DO NOTHING;
+```
 
+> Nilai SKS wajib, batas 100%/50%, dan tarif PPh di atas adalah aturan bisnis yang saat ini berlaku (Perdir 11/2025; PPh Golongan III 5% dan IV 15% menurut Keuangan). `basis_honor_minggu` tetap `rencana` sampai TIK mengonfirmasi arti `status_approval`; setelah itu ubah menjadi `approval`.
 
+## 4. Mendaftarkan Akun SSO Admin Pertama
 
-## 3\. Mendaftarkan Akun SSO Admin Pertama
-
-Setelah referensi di atas terisi, daftarkan minimal satu akun SSO dengan peran Admin Input dan Admin Super (ganti USERNAME\_SSO dan NAMA\_LENGKAP):
+Setelah referensi di atas terisi, daftarkan minimal satu akun SSO dengan peran Keuangan, Admin Input, dan Admin Super (ganti `USERNAME_SSO` dan `NAMA_LENGKAP`):
 
 ```sql
-
 WITH u AS (
-
-&#x20; INSERT INTO users (id\_user, username, nama, metode\_login, status\_aktif)
-
-&#x20; VALUES (gen\_random\_uuid(), 'USERNAME\_SSO', 'NAMA\_LENGKAP', 'sso', true)
-
-&#x20; ON CONFLICT (username) DO UPDATE SET status\_aktif = true
-
-&#x20; RETURNING id\_user
-
+  INSERT INTO users (id_user, username, nama, metode_login, status_aktif)
+  VALUES (gen_random_uuid(), 'USERNAME_SSO', 'NAMA_LENGKAP', 'sso', true)
+  ON CONFLICT (username) DO UPDATE SET status_aktif = true
+  RETURNING id_user
 )
-
-INSERT INTO user\_roles (id\_user, id\_role)
-
-SELECT id\_user, r FROM u, unnest(ARRAY\[2, 4, 5]) AS r
-
+INSERT INTO user_roles (id_user, id_role)
+SELECT id_user, r FROM u, unnest(ARRAY[2, 4, 5]) AS r
 ON CONFLICT DO NOTHING;
+```
 
+Peran **Dosen** (`id_role` 1) hanya valid untuk akun yang tertaut ke satu dosen (`users.id_dosen` terisi); pengaturan peran lain dilakukan Admin Super lewat menu **Pengguna**.
+
+## 5. Akun Login Lokal
+
+Akun lokal (`metode_login = 'lokal'`) hanya untuk pengembangan dan harus dimatikan di produksi dengan `LOGIN_LOKAL=false`. Kata sandi diatur lewat `php artisan integratia:atur-password <username>` (minimal 12 karakter). Jangan menyimpan akun demo dengan kata sandi yang pernah dibagikan di tempat umum.

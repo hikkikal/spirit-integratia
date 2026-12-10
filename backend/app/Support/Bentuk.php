@@ -36,7 +36,7 @@ final class Bentuk
     public static function profil(?object $r): ?array
     {
         return $r === null ? null : [
-            'nama' => self::namaRapi($r->nama), 'jabatan' => $r->jabatan, 'jurusan' => $r->jurusan, 'status' => $r->jenis_sdm,
+            'nama' => self::namaRapi($r->nama), 'jabatan' => $r->jabatan, 'jurusan' => $r->jurusan, 'prodi' => $r->homebase ?? null, 'status' => $r->jenis_sdm,
             'statusPegawai' => $r->status_pegawai, 'email' => $r->email, 'nidn' => $r->nidn_samar, 'nip' => $r->nip_samar, 'nuptk' => $r->nuptk_samar,
         ];
     }

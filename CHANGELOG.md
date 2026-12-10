@@ -2,6 +2,27 @@
 
 ## Riwayat Perubahan
 
+### [0.9.2] — Rincian Minggu Terpadu, Info Jabatan Struktural & Ketahanan Sinkronisasi (Tahap 7d–7h)
+**Ditambahkan & Diubah**
+- **Halaman Rincian Minggu terpadu:** tombol "Lihat pertemuan" dan "Lihat perhitungan" digabung menjadi satu tombol **Lihat rincian**. `PertemuanPage.vue` kini memuat ringkasan, **Perhitungan honor minggu ini** (komponen baru `PerhitunganMinggu.vue`), perbandingan Academia vs SISTER, dan daftar pertemuan dalam satu halaman. Berlaku juga untuk peran Dosen (`rincian/pertemuan`).
+- **Hasil Hitung Ulang di jendela terpisah:** daftar panjang kelas/kegiatan yang tidak dihitung (tarif tidak ditemukan) tidak lagi memenuhi halaman; dibuka lewat tombol "Lihat daftar" (komponen baru `HasilHitung.vue`, `useHitung.js` mengembalikan `rincian`). Berlaku di Data Honor dan Non-Pengajaran.
+- **Jabatan struktural & asal SKS wajib:** header Rincian Dosen menampilkan jabatan fungsional, prodi, jurusan, dan jabatan struktural; kartu SKS Wajib menjelaskan asalnya (`wajibKet`). Email kosong tidak lagi tampil sebagai "-".
+- **Panel log sinkronisasi selalu terlihat** selama sinkronisasi berjalan, dengan pesan jelas bila rute `baris` belum terpasang atau log belum ada.
+- **Rekap penghasilan Academia (endpoint 22) tahan 504:** endpoint `rekap-penghasilan-dosen-bydosen` kini diambil massal dengan halaman kecil (`size=25`); bila gagal, otomatis beralih ke per dosen (parameter `dosen`). Sebelumnya `size=100` tanpa filter dosen membuat gateway kehabisan waktu (504).
+
+**Perlu dilakukan saat memasang:** tambahkan satu baris rute di `backend/routes/api.php` (grup admin, di bawah rute `/sinkron/{id}/status`): `Route::get('/sinkron/{id}/baris', [AdminInputController::class, 'baris'])->whereUuid('id');` lalu `php artisan route:clear`.
+
+### [0.9.1] — Perapian Data Honor, Honor Mingguan & Log Sinkronisasi (Tahap 5–7c)
+**Ditambahkan & Diubah**
+- **Log sinkronisasi seragam (Tahap 5–6):** semua tarikan memakai satu penomoran 1–22 sesuai urutan jalan (Personalia 1–4, Academia 5–9, SISTER 10–21, hitung honor 22) dengan baris mulai, kemajuan (jumlah, persen, waktu terpakai, perkiraan sisa), selesai/dilewati/gagal, serta baris pembuka dan penutup. Nomor di tabel `sinkronisasi_endpoint` tidak berubah. Panel log proses ditambahkan di dashboard Admin Input (`GET /admin/sinkron/{id}/baris`).
+- **Jurusan kembali ke sumber awal (Tahap 7, migrasi 15):** Personalia tidak lagi mengisi `dosen.id_jurusan` karena `homebase` Personalia adalah prodi; jurusan diisi SISTER atau manual dan homebase ditampilkan sebagai prodi.
+- **Data Honor (Tahap 7):** nama dosen seragam huruf kapital di awal tiap kata, tombol Koreksi dihapus dari daftar, dan dosen tanpa jabatan fungsional berhonor Rp0 disembunyikan (tombol "Tampilkan").
+- **Rincian per minggu (Tahap 7):** label "Minggu ke-N" dihapus (rentang tanggal saja); "Lihat perhitungan" kini per minggu dengan angka bulat; halaman Pertemuan memakai perbandingan Academia vs SISTER dengan ringkasan, sorotan selisih, dan daftar pertemuan. Realisasi pertemuan dibaca dari `status_approval`.
+- **Ringkasan semester (Tahap 7b, migrasi 16):** SKS terlaksana/wajib/lebih dan pembagian 100%/50%/0% memakai minggu dengan beban penuh (SKS tertinggi), bukan rata-rata antarminggu, sehingga tidak ada SKS desimal kecuali kelas team teaching. Rupiah tetap jumlah semua minggu. `v_detail_honor_kelas` mengikuti aturan yang sama.
+- **Pembagian SKS wajib/lebih atas seluruh kelas semester (Tahap 7c):** wajib diisi dari tarif terendah dan lebih dari tarif tertinggi dihitung atas semua kelas dosen, lalu tiap minggu hanya membayar kelas yang hadir. Minggu yang hanya berisi kelas bertarif tinggi kini dibayar sebagai beban lebih. Halaman "Total semester" dihapus.
+
+**Perlu dilakukan saat memasang:** jalankan `db/integratia_db.sql` (sudah memuat migrasi 15–16), lalu **Hitung ulang honor** karena pembagian SKS berubah.
+
 ### [0.9.0] — Perombakan Penuh Arsitektur Personalia + Academia + SISTER Validasi (Tahap 1–4)
 **Ditambahkan & Dirombak**
 - **Personalia sebagai Sumber Data Pegawai & Tarif:** Menarik dosen aktif (`/personalia/public/pegawai`), tarif honor (`/personalia/public/ref/tarif-honor` → `tarif_honor_personalia`), dan referensi jabatan struktural DT/DS (`/personalia/public/ref/jabstruk` → `ref_jabstruk_personalia`), lengkap dengan tabel `riwayat_kepegawaian` dan fungsi `kepegawaian_pada()`.
@@ -28,5 +49,10 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `#1` | Konfirmasi arti `status_approval` & sumber data realisasi pertemuan ke TIK, lalu ubah `basis_honor_minggu` dari `rencana` ke `approval` | Integrasi / Bisnis | Tinggi | Menunggu konfirmasi TIK |
 | `#2` | Fitur **Kunci Periode** (*lock/unlock*) penuh dari UI Keuangan/Admin | Fitur | Sedang | Belum dikerjakan |
-| `#3` | Menyamakan skrip *fresh install* database kosong (gabungan `schema.sql` + `seed.sql` + `integratia_db.sql`) di folder `db/` | Database | Sedang | Perlu dirapikan |
+| `#3` | Menyamakan skrip *fresh install* database kosong (gabungan `schema.sql` + `seed.sql` + `integratia_db.sql`) di folder `db/`; skema dasar dan seed belum ada di repositori | Database | Sedang | Perlu dirapikan |
 | `#4` | Uji coba akhir & *deployment* di server produksi **Nginx + PHP-FPM** | DevOps / QA | Tinggi | Siap diuji |
+| `#5` | Konfirmasi ke TIK: akses Open API PNJ dari luar jaringan PNJ (hosting publik), redirect URI SSO untuk domain staging/produksi | Integrasi / DevOps | Tinggi | Menunggu konfirmasi TIK |
+| `#6` | Konfirmasi ke TIK: satuan tarif `honor`, arti `id_jabatan` di tarif vs jabatan pegawai, dan apakah `sks` distribusi Academia adalah SKS kelas penuh atau bagian dosen | Integrasi / Bisnis | Sedang | Menunggu konfirmasi TIK |
+| `#7` | Tarif tidak ditemukan untuk sebagian kelas (cek jabatan fungsional kosong atau ejaan jenis kelas) dan dosen tanpa jurusan | Data | Sedang | Diselidiki (`cek_data.sql`) |
+| `#8` | Bersihkan 852 berkas `frontend/node_modules/` yang ikut ter-commit: `git rm -r --cached frontend/node_modules` | Repositori | Rendah | Belum dikerjakan |
+| `#9` | `config/cors.php` masih mengunci `http://localhost:3000`; jadikan dari `FRONTEND_URL` sebelum deploy | DevOps | Tinggi | Belum dikerjakan |

@@ -80,7 +80,7 @@ export async function getRincianDosen(id, periode) {
   const d = (await api(`/data-honor/${id}`, { query: q(periode) }).catch((e) => { if (e.status === 404) return null; throw e }))?.data
   if (!d) return null
   return {
-    profil: { nama: d.profil.nama, jabatan: d.profil.jabatan ?? '-', prodi: d.profil.jurusan ?? '-', email: d.profil.email ?? '-' },
+    profil: { nama: d.profil.nama, jabatan: d.profil.jabatan ?? '-', prodi: [d.profil.prodi, d.profil.jurusan].filter(Boolean).join(' · ') || null, struktural: d.profil.struktural ?? null, email: d.profil.email ?? '-' },
     kelas: d.kelas, minggu: d.mingguan, ringkasan: d.ringkasan,
   }
 }

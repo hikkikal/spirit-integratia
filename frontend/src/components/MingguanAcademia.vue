@@ -77,7 +77,6 @@ const waktu = (iso) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'long'
                 <template v-if="m.kelas.length">
                   <td class="c">
                     <div class="sks">{{ m.sks }}</div>
-                    <RouterLink :to="pertemuanTo(m)" class="btn btn--ghost btn--sm">Lihat pertemuan</RouterLink>
                   </td>
                   <td class="c">{{ m.rencana }}</td>
                   <td class="c" :class="{ kurang: m.realisasi !== null && m.realisasi < m.rencana }">{{ m.realisasi ?? '–' }}</td>
@@ -88,7 +87,7 @@ const waktu = (iso) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'long'
                     </template>
                     <span v-else>–</span>
                   </td>
-                  <td class="c"><RouterLink :to="detailTo(m)" class="btn btn--ghost btn--sm">Lihat perhitungan</RouterLink></td>
+                  <td class="c"><RouterLink :to="pertemuanTo(m)" class="btn btn--ghost btn--sm">Lihat rincian</RouterLink></td>
                 </template>
                 <template v-else>
                   <td class="c ket" colspan="5">Tidak ada pertemuan</td>
