@@ -32,7 +32,7 @@ class SinkronSisterCommand extends Command
         {--sampai= : id semester akhir (bawaan: periode terbaru di database)}
         {--semua-status : sertakan dosen non-aktif (perlu untuk semester lama)}
         {--lewati-berhasil : lewati semester yang sudah pernah berhasil disinkronkan}';
-    protected $description = 'Tarik data dari SISTER ke database Integratia';
+    protected $description = 'Tarik data dari SISTER ke database Integrasia';
 
     public function handle(): int
     {
@@ -161,6 +161,8 @@ class SinkronSisterCommand extends Command
         $r = DB::selectOne(Kueri::SINKRON_BY_ID, ['id' => $id]);
         if ($r->status === 'berhasil') {
             // Langkah keempat: honor mingguan (Academia + tarif Personalia) & non-pengajaran dihitung otomatis (endpoint 18).
+            $n = DB::affectingStatement(Kueri::JURUSAN_DARI_MENGAJAR, ['smt' => $smt->id_smt]);
+            SinkronAkademikCommand::tulisLog($this, $id, "Jurusan dosen: $n dosen tanpa jurusan diisi dari prodi tempat mengajar (Academia).");
             SinkronAkademikCommand::hitungHonor($this, $id, $smt->id_smt);
             SinkronAkademikCommand::tulisLog($this, $id, 'SINKRONISASI SELESAI: seluruh langkah berhasil dalam ' . SinkronLog::waktu(microtime(true) - SinkronLog::$t0) . '.');
         }

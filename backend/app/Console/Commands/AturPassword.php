@@ -6,10 +6,10 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
-/** php artisan integratia:atur-password demo  -> mengatur password akun lokal (disimpan sebagai hash bcrypt). */
+/** php artisan integrasia:atur-password demo  -> mengatur password akun lokal (disimpan sebagai hash bcrypt). */
 class AturPassword extends Command
 {
-    protected $signature = 'integratia:atur-password {username : username akun}';
+    protected $signature = 'integrasia:atur-password {username : username akun}';
     protected $description = 'Atur password akun lokal (metode_login = lokal). Password diketik tanpa tampil di layar.';
 
     public function handle(): int

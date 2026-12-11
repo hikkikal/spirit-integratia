@@ -5,6 +5,7 @@ import { honorState, siapkanPeriode } from '../../stores/honor.js'
 import { getDetailHonor } from '../../services/data.js'
 import { rupiah, tanggalPanjang } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
+import { kembaliKe } from '../../lib/kembali.js'
 import StatusBadge from '../../components/StatusBadge.vue'
 import ProfilHonorCard from '../../components/ProfilHonorCard.vue'
 
@@ -66,7 +67,7 @@ const rumus = (k) => {
 const persenPajak = (k) => (k.subtotal ? pecah((k.pajak / k.subtotal) * 100) + '%' : '')
 const sksTerlaksana = computed(() => detail.value?.sksTerlaksana ?? (total.value.wajib + total.value.lebih100 + total.value.lebih50 + total.value.lebih0))
 function kembali() {
-  router.push(props.backTo || `${base}/data-honor/${props.id}`)
+  kembaliKe(router, props.backTo || `${base}/data-honor/${props.id}`)
 }
 </script>
 

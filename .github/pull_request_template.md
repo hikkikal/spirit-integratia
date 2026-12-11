@@ -15,7 +15,7 @@
 ## Perubahan Database (jika ada)
 - [ ] Tidak ada perubahan skema
 - [ ] Ada file migrasi baru di `db/` (sebutkan nama file: `...`)
-- [ ] `db/integratia_db.sql` sudah diperbarui agar selaras
+- [ ] `db/integrasia_db.sql` sudah diperbarui agar selaras
 
 ## Checklist Sebelum Merge
 - [ ] Tidak ada file `.env`, kredensial, atau data sensitif SISTER yang ikut ter-commit

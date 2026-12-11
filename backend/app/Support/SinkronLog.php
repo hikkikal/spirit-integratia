@@ -33,7 +33,7 @@ final class SinkronLog
             $no === 17 => 'AcademiaV2',
             in_array($no, [14, 15, 16, 20, 22], true) => 'Academia',
             $no === 2 => 'Database',
-            $no === 18 => 'Integratia',
+            $no === 18 => 'Integrasia',
             default => 'SISTER',
         };
     }

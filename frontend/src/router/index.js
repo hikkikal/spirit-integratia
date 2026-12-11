@@ -30,7 +30,7 @@ const dataDosen = bersama.filter((r) => !['dashboard', 'tarif'].includes(r.name)
 // Nama rute harus unik di seluruh aplikasi. vue-router menghapus rute lama bila ada nama kembar,
 // jadi tiap area diberi awalan peran, misalnya "keuangan-dashboard".
 const profil = { path: 'profil', name: 'profil', component: () => import('../views/dosen/ProfilPage.vue') }
-// Judul tab browser per halaman: "<judul> · Integratia".
+// Judul tab browser per halaman: "<judul> · Integrasia".
 const JUDUL = {
   dashboard: 'Dashboard', 'data-honor': 'Data Dosen', 'data-honor/:id': 'Rincian Dosen', 'data-honor/:id/detail': 'Detail Honor', 'data-honor/:id/pertemuan': 'Pertemuan', 'rincian/pertemuan': 'Pertemuan',
   tarif: 'Tarif & Ketentuan', laporan: 'Laporan & Ekspor', profil: 'Profil', 'dashboard/log/:id': 'Log Sinkronisasi',
@@ -91,7 +91,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} · Integratia` : 'Integratia'
+  document.title = to.meta.title ? `${to.meta.title} · Integrasia` : 'Integrasia'
 })
 
 export default router

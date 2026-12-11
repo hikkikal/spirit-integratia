@@ -73,6 +73,7 @@ const waktu = (iso) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'long'
                   <div v-if="m.kategori" class="ket">{{ m.kategori }}</div>
                   <div v-if="rinci(m)" class="ket">{{ rinci(m) }}</div>
                   <div v-if="m.honor_rinci?.catatan" class="cat" role="note">{{ m.honor_rinci.catatan }}</div>
+                  <div v-else-if="m.kelas.length && !m.honor_rinci" class="cat" role="note">Minggu ini tidak ada di rekap penghasilan Academia, jadi honornya Rp0. Cek ke Academia apakah minggu ini belum direkap.</div>
                 </td>
                 <template v-if="m.kelas.length">
                   <td class="c">

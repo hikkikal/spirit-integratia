@@ -1,6 +1,6 @@
 <?php
 /** Uji usulan pola kelas (PolaKelas) dan SQL penandaan jenis kelas. Perubahan database dibatalkan di akhir.
- *  PGDATABASE=integratia_uji php uji/uji_pola.php  (hanya database *_uji) */
+ *  PGDATABASE=integrasia_uji php uji/uji_pola.php  (hanya database *_uji) */
 namespace App\Support {
     // Tiruan SinkronSister::jenisKelas dengan aturan yang sama (SinkronSister asli membutuhkan kelas lain).
     final class SinkronSister
@@ -44,7 +44,7 @@ cek('posisi kode tidak konsisten -> mengandung', $u2['pakai'][0]['tipe'] === 'me
 echo "SQL penandaan\n";
 $src = file_get_contents(__DIR__ . '/../app/Console/Commands/PolaKelasCommand.php');
 preg_match('/TANDAI = "(.*?)";/s', $src, $m);
-$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integratia_uji');
+$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integrasia_uji');
 $pdo = new PDO($dsn, getenv('PGUSER') ?: 'postgres', getenv('PGPASSWORD') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ]);
 $nama = (string) $pdo->query('select current_database()')->fetchColumn();
 if (! str_ends_with($nama, '_uji')) { fwrite(STDERR, "Menolak: database '$nama' bukan *_uji.\n"); exit(2); }

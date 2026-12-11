@@ -17,7 +17,7 @@ const ingat = ref(true) // hanya tampilan; lama sesi diatur backend
 const role = ref('keuangan') // khusus mode pengembangan
 const loading = ref(false)
 const error = ref(new URLSearchParams(location.search).get('error') === 'unregistered'
-  ? 'Akun SSO Anda belum terdaftar di Integratia. Hubungi admin.'
+  ? 'Akun SSO Anda belum terdaftar di Integrasia. Hubungi admin.'
   : '')
 
 const canSubmit = computed(() => !loading.value)
@@ -69,14 +69,14 @@ async function onSubmit() {
 
 <template>
   <main class="login">
-    <section class="hero" aria-label="Tentang Integratia">
+    <section class="hero" aria-label="Tentang Integrasia">
       <span class="lingkar lingkar--isi" aria-hidden="true"></span>
       <span class="lingkar lingkar--garis-atas" aria-hidden="true"></span>
       <span class="lingkar lingkar--garis-bawah" aria-hidden="true"></span>
       <div class="hero__isi">
         <div class="hero__merek">
           <BrandLogo :size="94" />
-          <span class="hero__nama">Integratia</span>
+          <span class="hero__nama">Integrasia</span>
         </div>
         <h2 class="hero__judul">Honorarium kelebihan SKS, <em>terhitung transparan.</em></h2>
         <p class="hero__ket">Satu tempat untuk menyatukan data LKD dan SISTER, lalu menghitung honorarium dosen sesuai ketentuan yang berlaku.</p>
@@ -92,7 +92,7 @@ async function onSubmit() {
       <div class="form">
         <BrandLogo class="form__logo" :size="64" />
         <p class="form__salam">Selamat datang</p>
-        <h1>Masuk ke Integratia</h1>
+        <h1>Masuk ke Integrasia</h1>
         <p class="form__sub">Gunakan akun kampus Anda untuk melihat dan mengelola perhitungan honorarium.</p>
 
         <form novalidate @submit.prevent="onSubmit">
@@ -131,7 +131,7 @@ async function onSubmit() {
           {{ loadingSso ? 'Mengalihkan…' : 'Masuk dengan SSO PNJ' }}
         </button>
 
-        <p class="form__bantu">Butuh bantuan akses? Hubungi Super Admin.<br />© 2026 Integratia · Politeknik Negeri Jakarta</p>
+        <p class="form__bantu">Butuh bantuan akses? Hubungi Super Admin.<br />© 2026 Integrasia · Politeknik Negeri Jakarta</p>
       </div>
     </section>
   </main>

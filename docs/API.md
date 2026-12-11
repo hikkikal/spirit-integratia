@@ -1,4 +1,4 @@
-# Dokumentasi Kontrak API Integratia
+# Dokumentasi Kontrak API Integrasia
 
 - **Base URL lokal:** `http://localhost:8000/api`
 - **Autentikasi:** Laravel Sanctum (cookie sesi stateful). Permintaan mutasi (`POST`/`PUT`/`PATCH`/`DELETE`) memerlukan header `X-XSRF-TOKEN` dan `Accept: application/json`.

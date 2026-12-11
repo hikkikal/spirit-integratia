@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Integratia'),
+    'name' => env('APP_NAME', 'Integrasia'),
 
     /*
     |--------------------------------------------------------------------------

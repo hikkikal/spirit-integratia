@@ -1,4 +1,4 @@
-# Panduan Build, Migrasi Database & Deployment Integratia
+# Panduan Build, Migrasi Database & Deployment Integrasia
 
 ## 1. Prasyarat Server Produksi
 
@@ -23,7 +23,7 @@
    ```env
    VITE_AUTH_MODE=sso
    VITE_USE_MOCK=false
-   VITE_API_URL=https://api-integratia.pnj.ac.id
+   VITE_API_URL=https://api-integrasia.pnj.ac.id
    ```
 2. Build aset statis:
    ```bash
@@ -51,13 +51,13 @@ Variabel `backend/.env` produksi (sesuaikan domain):
 ```env
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://api-integratia.pnj.ac.id
-FRONTEND_URL=https://integratia.pnj.ac.id
+APP_URL=https://api-integrasia.pnj.ac.id
+FRONTEND_URL=https://integrasia.pnj.ac.id
 
 LOGIN_LOKAL=false
 OIDC_VERIFY_TLS=true
 OIDC_LOG_CLAIMS=false
-OIDC_REDIRECT_URI=https://integratia.pnj.ac.id/auth/callback
+OIDC_REDIRECT_URI=https://integrasia.pnj.ac.id/auth/callback
 ACADEMIA_VERIFY_TLS=true
 
 # Cookie sesi lintas subdomain / domain
@@ -65,7 +65,7 @@ SESSION_DRIVER=file
 SESSION_DOMAIN=.pnj.ac.id
 SESSION_SECURE_COOKIE=true
 SESSION_SAME_SITE=lax
-SANCTUM_STATEFUL_DOMAINS=integratia.pnj.ac.id
+SANCTUM_STATEFUL_DOMAINS=integrasia.pnj.ac.id
 CACHE_STORE=file
 ```
 
@@ -82,18 +82,18 @@ Hal yang **tidak** otomatis mengikuti `.env`:
 ### Pembaruan Database yang Sudah Berjalan
 1. Backup terlebih dahulu:
    ```bash
-   pg_dump -U postgres -h 127.0.0.1 -Fc integratia > backup_integratia_$(date +%Y%m%d_%H%M).dump
+   pg_dump -U postgres -h 127.0.0.1 -Fc integrasia > backup_integrasia_$(date +%Y%m%d_%H%M).dump
    ```
-2. Jalankan skrip penyelarasan skema lengkap sampai migrasi 16 (`db/integratia_db.sql`):
+2. Jalankan skrip penyelarasan skema lengkap sampai migrasi 16 (`db/integrasia_db.sql`):
    ```bash
    export PGCLIENTENCODING=UTF8
-   psql -U postgres -h 127.0.0.1 -d integratia -f db/integratia_db.sql
+   psql -U postgres -h 127.0.0.1 -d integrasia -f db/integrasia_db.sql
    ```
    *(Skrip ini idempoten, aman dijalankan di HeidiSQL maupun `psql`, dan tidak menghapus data pengguna atau hasil sinkronisasi. Ia membangun ulang seluruh *view*, jadi ada jeda singkat saat *view* belum ada.)*
 3. Jalankan **Hitung ulang honor** (atau sinkronisasi penuh) supaya ringkasan semester mengikuti aturan terbaru, dan sinkronisasi SISTER bila jurusan dosen perlu terisi kembali setelah migrasi 15.
 
 ### Instalasi Database Kosong (Dari Nol)
-`db/integratia_db.sql` hanya menyelaraskan database yang sudah memiliki tabel dasar. Skema dasar (`schema.sql`) dan `seed.sql` belum ada di repositori (CHANGELOG `#3`), jadi database kosong belum bisa dibangun hanya dari berkas di repo ini. Setelah tabel dasar tersedia, jalankan `db/integratia_db.sql`, isi data referensi minimal dan akun SSO pertama sesuai [`db/README.md`](../db/README.md).
+`db/integrasia_db.sql` hanya menyelaraskan database yang sudah memiliki tabel dasar. Skema dasar (`schema.sql`) dan `seed.sql` belum ada di repositori (CHANGELOG `#3`), jadi database kosong belum bisa dibangun hanya dari berkas di repo ini. Setelah tabel dasar tersedia, jalankan `db/integrasia_db.sql`, isi data referensi minimal dan akun SSO pertama sesuai [`db/README.md`](../db/README.md).
 
 ## 5. Operasional Sinkronisasi & Penjadwalan
 
@@ -111,7 +111,7 @@ Hal yang **tidak** otomatis mengikuti `.env`:
 2. Kembalikan kode ke commit/tag stabil sebelumnya: `git checkout <tag-stabil>` lalu `php artisan config:cache && php artisan route:cache`.
 3. Jika perlu memulihkan database:
    ```bash
-   pg_restore -U postgres -h 127.0.0.1 --clean --if-exists -d integratia backup_integratia_YYYYMMDD_HHMM.dump
+   pg_restore -U postgres -h 127.0.0.1 --clean --if-exists -d integrasia backup_integrasia_YYYYMMDD_HHMM.dump
    ```
 4. Aktifkan kembali layanan: `php artisan up`
 

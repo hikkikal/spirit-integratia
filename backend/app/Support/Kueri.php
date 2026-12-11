@@ -14,6 +14,7 @@ final class Kueri
         WHERE EXISTS (SELECT 1 FROM perhitungan p WHERE p.id_smt = pr.id_smt) ORDER BY pr.id_smt DESC LIMIT 1";
 
     // Pengguna dan peran
+    public const STRUKTURAL = "SELECT jabatan_struktural AS struktural, level_struktural FROM dosen WHERE id_dosen = :id";
     public const USER_PROFIL = "SELECT username, nama, email, id_dosen FROM users WHERE id_user = :id";
     public const USER_BY_USERNAME = "SELECT id_user, username, nama, id_dosen FROM users WHERE username = :username AND status_aktif";
     public const USER_BY_SSO = "SELECT id_user, username, nama, id_dosen, status_aktif FROM users WHERE metode_login = 'sso' AND (username = :u1 OR lower(email) = lower(:u2)) ORDER BY (username = :u3) DESC LIMIT 1";
@@ -23,18 +24,14 @@ final class Kueri
 
     // Dosen
     public const PROFIL = "SELECT v.nama, v.jabatan, v.jurusan, v.jenis_sdm, v.status_pegawai, v.nidn_samar, v.nip_samar, v.nuptk_samar,
-        (SELECT u.email FROM users u WHERE u.id_dosen = v.id_dosen ORDER BY (u.metode_login = 'lokal'), u.username LIMIT 1) AS email,
-        (SELECT d.homebase_nama FROM dosen d WHERE d.id_dosen = v.id_dosen) AS homebase
+        (SELECT u.email FROM users u WHERE u.id_dosen = v.id_dosen ORDER BY (u.metode_login = 'lokal'), u.username LIMIT 1) AS email
         FROM v_profil_dosen v WHERE v.id_dosen = :id";
-    public const STRUKTURAL = "SELECT coalesce((SELECT r.nilai FROM riwayat_kepegawaian r WHERE r.id_dosen = d.id_dosen AND r.jenis = 'struktural' AND r.berlaku_sampai IS NULL
-            ORDER BY r.berlaku_mulai DESC NULLS LAST, r.id DESC LIMIT 1), d.jabatan_struktural) AS struktural, d.level_struktural
-        FROM dosen d WHERE d.id_dosen = :id";
     public const RIWAYAT = "SELECT pr.label AS periode, p.sks_wajib, p.sks_terlaksana, p.sks_lebih, p.sks_100, p.sks_50, p.sks_0,
         p.bruto, p.pajak, p.netto, p.status_verifikasi
         FROM perhitungan p JOIN periode pr USING (id_smt) WHERE p.id_dosen = :id ORDER BY p.id_smt DESC";
     public const KELAS_PERIODE = "SELECT mk, kelas, kode_matakuliah, program_studi, jenjang_pendidikan, jenis_kelas, sks
         FROM v_rincian_kelas WHERE id_dosen = :id AND id_smt = :smt ORDER BY mk, kelas";
-    public const PERHITUNGAN = "SELECT p.id_perhitungan, d.nama_sdm AS nama, g.golongan, p.sks_wajib, p.sks_terlaksana, p.sks_lebih,
+    public const PERHITUNGAN = "SELECT p.id_perhitungan, d.nama_sdm AS nama, g.golongan, p.sks_wajib, p.sumber_sks_wajib, p.sks_terlaksana, p.sks_lebih,
         p.sks_100, p.sks_50, p.sks_0, p.bruto, p.pajak, p.netto, p.status_verifikasi, p.catatan
         FROM perhitungan p JOIN dosen d USING (id_dosen) LEFT JOIN v_dosen_golongan g USING (id_dosen) WHERE p.id_dosen = :id AND p.id_smt = :smt";
     public const DETAIL_KELAS = "SELECT no, mk, kelas, jenis_kelas, sks_kelas, sks_wajib_terpakai, sks_100, sks_50, sks_0,
@@ -185,6 +182,17 @@ final class Kueri
             JOIN program_studi ps ON lower(ps.nama_prodi) = lower(trim(p.program_studi)) WHERE p.id_dosen = CAST(:dosen AS uuid) GROUP BY p.id_dosen, ps.id_jurusan),
         w AS (SELECT t.id_dosen, min(t.id_jurusan::text)::uuid AS id_jurusan, count(*) AS c FROM t WHERE t.n = (SELECT max(n) FROM t) GROUP BY t.id_dosen)
         UPDATE dosen d SET id_jurusan = w.id_jurusan FROM w WHERE d.id_dosen = w.id_dosen AND d.id_jurusan IS NULL AND w.c = 1";
+    // Jurusan dosen yang masih kosong diisi dari jurusan prodi tempat ia paling banyak mengajar semester itu (data kelas Academia). Tidak menimpa isian SISTER/manual.
+    public const JURUSAN_DARI_MENGAJAR = "UPDATE dosen d SET id_jurusan = x.id_jurusan
+        FROM (SELECT DISTINCT ON (t.id_dosen) t.id_dosen, t.id_jurusan FROM (
+                SELECT h.id_dosen, p.id_jurusan, count(*) AS n
+                FROM academia_hasil h
+                CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(h.data->'kelas') = 'array' THEN h.data->'kelas' ELSE '[]'::jsonb END) k
+                JOIN prodi_academia p ON p.id_prodi_academia::text = k->>'id_prodi'
+                WHERE h.id_smt = :smt AND p.id_jurusan IS NOT NULL
+                GROUP BY h.id_dosen, p.id_jurusan) t
+              ORDER BY t.id_dosen, t.n DESC, t.id_jurusan) x
+        WHERE d.id_dosen = x.id_dosen AND d.id_jurusan IS NULL";
     public const SY_TUGAS_HAPUS = "DELETE FROM tugas_tambahan_dosen WHERE id_dosen = CAST(:dosen AS uuid) AND sumber = 'sister'";   // tugas manual (koreksi) dipertahankan
     public const SY_TUGAS_TAMBAH = "INSERT INTO tugas_tambahan_dosen (id_tugas, id_dosen, jenis_tugas, unit_kerja, id_kategori_kegiatan, tanggal_mulai, tanggal_selesai)
         VALUES (CAST(:id AS uuid), CAST(:dosen AS uuid), :jenis, :unit, CAST(:kat AS integer), CAST(:mulai AS date), CAST(:selesai AS date))

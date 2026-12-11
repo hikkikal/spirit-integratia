@@ -1,4 +1,4 @@
-# Integratia – Backend API
+# Integrasia – Backend API
 
 REST API berbasis **Laravel 13 (PHP 8.3+)** dan **Laravel Sanctum 4** (sesi cookie stateful) dengan lapisan kueri PostgreSQL terpusat (`app/Support/Kueri.php`) dan formatter respons (`app/Support/Bentuk.php`).
 
@@ -29,7 +29,7 @@ FRONTEND_URL=http://localhost:3000
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
-DB_DATABASE=integratia
+DB_DATABASE=integrasia
 DB_USERNAME=postgres
 DB_PASSWORD=
 
@@ -89,7 +89,7 @@ php artisan sinkron:sister [20252] [--id-sdm=UUID] [--maks=3]
 php artisan honor:hitung [20252]
 
 # Mengatur password akun lokal (minimal 12 karakter)
-php artisan integratia:atur-password <username>
+php artisan integrasia:atur-password <username>
 
 # Usulan pola kelas kerja sama (tambahkan --terapkan untuk menyimpan usulan yang kodenya = nama mitra)
 php artisan pola:kelas [--terapkan]

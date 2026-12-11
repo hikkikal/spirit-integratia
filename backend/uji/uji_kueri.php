@@ -2,7 +2,7 @@
 /**
  * Uji kueri dan pembentuk JSON langsung ke PostgreSQL, tanpa Laravel.
  *   php uji/uji_kueri.php
- * Lingkungan: PGHOST (localhost), PGPORT (5432), PGDATABASE (integratia), PGUSER (postgres), PGPASSWORD.
+ * Lingkungan: PGHOST (localhost), PGPORT (5432), PGDATABASE (integrasia), PGUSER (postgres), PGPASSWORD.
  */
 require __DIR__ . '/../app/Support/Kueri.php';
 require __DIR__ . '/../app/Support/Bentuk.php';
@@ -12,7 +12,7 @@ use App\Support\Bentuk;
 use App\Support\Kueri;
 use App\Support\SinkronSimulasi;
 
-$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integratia');
+$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integrasia');
 $pdo = new PDO($dsn, getenv('PGUSER') ?: 'postgres', getenv('PGPASSWORD') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ]);
 
 function sel(string $sql, array $b = []): array { global $pdo; $s = $pdo->prepare($sql); $s->execute($b); return $s->fetchAll(); }

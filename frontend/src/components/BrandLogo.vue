@@ -11,7 +11,7 @@ defineProps({
 
 <template>
   <span class="brand-logo" :style="{ '--size': `${size}px` }">
-    <img :src="logoUrl" alt="Logo Integratia" />
+    <img :src="logoUrl" alt="Logo Integrasia" />
   </span>
 </template>
 

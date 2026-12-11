@@ -75,7 +75,15 @@ final class Bentuk
     public static function namaRapi($n): string
     {
         $n = trim(preg_replace('/\s+/u', ' ', (string) $n));
-        return $n === '' ? '' : mb_convert_case($n, MB_CASE_TITLE, 'UTF-8');
+        if ($n === '') {
+            return '';
+        }
+        $t = mb_convert_case(mb_strtolower($n, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+        // Gelar bertitik ("S.KOM.", "m.t.") ditulis per ruas: S.Kom., M.T., Ph.D. (bukan "S.kom." / "M.t.").
+        return preg_replace_callback('/[^\s,]*\.[^\s,]*/u', fn ($m) => implode('.', array_map(
+            fn ($p) => mb_strtoupper(mb_substr($p, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($p, 1, null, 'UTF-8'),
+            explode('.', $m[0]),
+        )), $t);
     }
 
     public static function detailHonor(?object $p, array $kelas, array $tarif): ?array

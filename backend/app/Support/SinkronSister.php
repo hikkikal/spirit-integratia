@@ -393,7 +393,10 @@ final class SinkronSister
             return [$n, $contoh, $totalB . ' detail bimbingan diambil' . ($tB !== '' ? "; ditolak SISTER: $tB" : '')];
         });
         $perDosen(10, '/bkd/tunjang', ['id_smt' => $smt], 'tunjang');
-        $perDosen(11, '/tugas_tambahan', [], 'tugas');   // tidak terikat semester: semua tugas tambahan dosen
+        // SKS wajib bersumber dari jabatan struktural Personalia (arahan TIK): tugas tambahan SISTER tidak ditarik dan tidak menentukan SKS wajib.
+        $this->q(Kueri::SINKRON_EP_TAMBAH, ['id' => $id, 'no' => 11, 'nama' => self::ENDPOINT[11][0], 'path' => self::ENDPOINT[11][1],
+            'status' => 'dilewati', 'detik' => 0, 'rekord' => 0, 'ket' => 'Dilewati: SKS wajib kini bersumber dari jabatan struktural Personalia']);
+        $this->log(SinkronLog::dilewati(11, 'SKS wajib kini bersumber dari jabatan struktural Personalia'));
         // Jabatan fungsional bersumber dari Personalia (arahan TIK): endpoint 12 tidak ditarik agar tidak menimpa data Personalia.
         $this->q(Kueri::SINKRON_EP_TAMBAH, ['id' => $id, 'no' => 12, 'nama' => self::ENDPOINT[12][0], 'path' => self::ENDPOINT[12][1],
             'status' => 'dilewati', 'detik' => 0, 'rekord' => 0, 'ket' => 'Dilewati: jabatan fungsional kini bersumber dari Personalia']);
@@ -583,27 +586,7 @@ final class SinkronSister
             }
             // Identitas dan jabatan dosen berasal dari Personalia (SinkronPersonalia), jadi tabel dosen tidak diubah di sini.
 
-            // Tugas tambahan (menentukan SKS wajib): diganti seluruhnya per dosen. Jenis yang belum ada di pemetaan_tugas_tambahan dilaporkan, tidak ditebak.
-            $peta = array_flip(array_map('strval', $this->q(Kueri::SY_PETA)->fetchAll(\PDO::FETCH_COLUMN)));
-            $belumPeta = [];
-            foreach ($d['dosen'] as $s) {
-                $this->q(Kueri::SY_TUGAS_HAPUS, ['dosen' => $s['id_sdm']]);
-                foreach ($d['tugas'][$s['id_sdm']] ?? [] as $t) {
-                    if (empty($t['jenis_tugas'])) {
-                        continue;
-                    }
-                    $this->q(Kueri::SY_TUGAS_TAMBAH, ['id' => ! empty($t['id']) ? $t['id'] : self::uuidDari('tugas|' . $s['id_sdm'] . '|' . $t['jenis_tugas'] . '|' . ($t['tanggal_mulai_tugas'] ?? '')),
-                        'dosen' => $s['id_sdm'], 'jenis' => (string) $t['jenis_tugas'], 'unit' => self::teks($t['unit_kerja'] ?? null), 'kat' => self::angka($t['id_kategori_kegiatan'] ?? null),
-                        'mulai' => self::teks($t['tanggal_mulai_tugas'] ?? null), 'selesai' => self::teks($t['tanggal_selesai_tugas'] ?? null)]);
-                    if (! isset($peta[mb_strtolower(trim((string) $t['jenis_tugas']))])) {
-                        $belumPeta[$t['jenis_tugas']] = ($belumPeta[$t['jenis_tugas']] ?? 0) + 1;
-                    }
-                }
-            }
-            if ($belumPeta) {
-                $catat[11] = 'jenis tugas tambahan belum dipetakan ke kelompok SKS wajib (isi tabel pemetaan_tugas_tambahan): '
-                    . implode(', ', array_map(fn ($k, $n) => "$k ($n dosen)", array_keys($belumPeta), $belumPeta));
-            }
+            // Tugas tambahan SISTER (endpoint 11) tidak ditarik lagi; tugas manual dari koreksi Keuangan tidak disentuh.
 
             $lewatAjar = 0;
             foreach ($d['dosen'] as $s) {

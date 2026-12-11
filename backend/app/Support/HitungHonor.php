@@ -35,7 +35,7 @@ final class HitungHonor
         WHERE d.id_dosen IN (SELECT id_dosen FROM pengajaran WHERE id_smt = :smt2) ORDER BY d.nama_sdm, d.id_dosen";
     public const TUGAS = "SELECT t.id_dosen, t.jenis_tugas, k.kelompok AS kelompok_manual FROM tugas_tambahan_dosen t
         LEFT JOIN tugas_tambahan_kelompok k ON k.id_tugas = t.id_tugas
-        WHERE t.id_tugas NOT IN (SELECT id_tugas FROM tugas_tambahan_diabaikan) AND (t.tanggal_mulai IS NULL OR t.tanggal_mulai <= CAST(:tgl AS date)) AND (t.tanggal_selesai IS NULL OR t.tanggal_selesai >= CAST(:tgl2 AS date))";
+        WHERE t.sumber = 'manual' AND t.id_tugas NOT IN (SELECT id_tugas FROM tugas_tambahan_diabaikan) AND (t.tanggal_mulai IS NULL OR t.tanggal_mulai <= CAST(:tgl AS date)) AND (t.tanggal_selesai IS NULL OR t.tanggal_selesai >= CAST(:tgl2 AS date))";
     public const PEMETAAN = "SELECT lower(jenis_tugas) AS jenis, kelompok FROM pemetaan_tugas_tambahan";
     public const KELAS = "SELECT pg.id_pengajaran, pg.sks::text AS sks, pg.jenis_kelas, pg.program_studi,
         (SELECT pk.mitra FROM pola_kelas_kerja_sama pk WHERE pg.jenis_kelas = 'Kerja Sama' AND CASE pk.tipe

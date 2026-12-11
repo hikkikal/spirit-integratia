@@ -1,6 +1,6 @@
-# Integratia
+# Integrasia
 
-Sistem Integrasi & Perhitungan Honor Dosen Politeknik Negeri Jakarta (PNJ). Integratia mengintegrasikan data kepegawaian & tarif dari **Personalia**, distribusi SKS, jadwal pertemuan, serta rekap penghasilan dari **Open API Academia**, dan validasi beban lebih BKD serta kelebihan non-pengajaran dari **SISTER** dalam satu platform terpadu.
+Sistem Integrasi & Perhitungan Honor Dosen Politeknik Negeri Jakarta (PNJ). Integrasia mengintegrasikan data kepegawaian & tarif dari **Personalia**, distribusi SKS, jadwal pertemuan, serta rekap penghasilan dari **Open API Academia**, dan validasi beban lebih BKD serta kelebihan non-pengajaran dari **SISTER** dalam satu platform terpadu.
 
 > **Status Pengembangan:** ~90% (Siap Uji Coba Menyeluruh / Pra-Produksi)
 
@@ -17,10 +17,10 @@ Sistem Integrasi & Perhitungan Honor Dosen Politeknik Negeri Jakarta (PNJ). Inte
 ## Struktur Proyek
 
 ```text
-integratia/
+integrasia/
 ├── backend/              # REST API Laravel 13 (PHP 8.3+), Sanctum, mesin hitung mingguan & sinkronisasi 22 endpoint
 ├── frontend/             # SPA Vue 3 + Vite 6 + Vue Router 4
-├── db/                   # Skrip SQL PostgreSQL (integratia_db.sql, s.d. migrasi 16) & panduan basis data
+├── db/                   # Skrip SQL PostgreSQL (integrasia_db.sql, s.d. migrasi 16) & panduan basis data
 ├── docs/                 # Dokumentasi kontrak API & panduan deployment
 │   ├── API.md
 │   └── DEPLOYMENT.md

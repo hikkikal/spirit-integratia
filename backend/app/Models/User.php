@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
-/** Tabel `users` milik Integratia (kunci uuid, tanpa kata sandi: login lewat SSO atau login tiruan lokal). */
+/** Tabel `users` milik Integrasia (kunci uuid, tanpa kata sandi: login lewat SSO atau login tiruan lokal). */
 class User extends Authenticatable
 {
     protected $table = 'users';

@@ -79,6 +79,17 @@ class Laporan
             $jumlah = ['p_bruto', 'n_bruto', 'bruto', 'pajak', 'netto'];
         }
 
+        // Nama seragam (Huruf Awal Kapital) dan teks lain dirapikan spasinya, lalu diurutkan ulang menurut nama yang sudah dirapikan
+        // (urutan database membedakan huruf besar dan kecil, sehingga nama KAPITAL terpisah dari yang lain).
+        foreach ($rows as $r) {
+            $r->nama = Bentuk::namaRapi($r->nama ?? '');
+            foreach (['jabatan', 'golongan', 'jurusan', 'status'] as $f) {
+                if (isset($r->{$f}) && is_string($r->{$f})) {
+                    $r->{$f} = trim(preg_replace('/\s+/u', ' ', $r->{$f}));
+                }
+            }
+        }
+        usort($rows, fn ($a, $b) => strcmp(mb_strtolower($a->nama, 'UTF-8'), mb_strtolower($b->nama, 'UTF-8')));
         $baris = [];
         $total = array_fill_keys($jumlah, 0);
         foreach ($rows as $i => $r) {

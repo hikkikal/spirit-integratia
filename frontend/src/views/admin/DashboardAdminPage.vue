@@ -19,11 +19,11 @@ const base = useBase()
 const LANGKAH = [
   { judul: 'Mengambil data pegawai, tarif & DT/DS dari Personalia', ket: 'Dosen, jafung, golongan, referensi jabatan struktural, tarif honor, serta jurusan/prodi Academia', tag: 'Personalia', warna: 'oranye' },
   { judul: 'Mengambil distribusi SKS, jadwal & pembayaran dari Academia', ket: 'Distribusi SKS dosen, kelas kuliah, rencana pertemuan, dan rekap penghasilan', tag: 'Academia', warna: 'ungu' },
-  { judul: 'Mengirim request data ke SISTER melalui API', ket: 'Sistem mengirim permintaan data beban kerja dosen', tag: 'Integratia', warna: 'hijau' },
+  { judul: 'Mengirim request data ke SISTER melalui API', ket: 'Sistem mengirim permintaan data beban kerja dosen', tag: 'Integrasia', warna: 'hijau' },
   { judul: 'SISTER menerima dan memproses request', ket: 'Menerima dan menyiapkan data', tag: 'SISTER', warna: 'biru' },
-  { judul: 'Menerima validasi beban lebih dari SISTER', ket: 'BKD pengajaran, BKD akhir, pengajaran sebagai pembanding, serta kelebihan non-pengajaran', tag: 'Integratia', warna: 'hijau' },
-  { judul: 'Menyimpan hasil sinkronisasi', ket: 'Data ditambahkan ke database Integratia', tag: 'Database', warna: 'abu' },
-  { judul: 'Menghitung honor otomatis', ket: 'Honor per minggu (tarif Personalia) dan non-pengajaran semua dosen dihitung dari data terbaru', tag: 'Integratia', warna: 'hijau' },
+  { judul: 'Menerima validasi beban lebih dari SISTER', ket: 'BKD pengajaran, BKD akhir, pengajaran sebagai pembanding, serta kelebihan non-pengajaran', tag: 'Integrasia', warna: 'hijau' },
+  { judul: 'Menyimpan hasil sinkronisasi', ket: 'Data ditambahkan ke database Integrasia', tag: 'Database', warna: 'abu' },
+  { judul: 'Menghitung honor otomatis', ket: 'Honor per minggu (tarif Personalia) dan non-pengajaran semua dosen dihitung dari data terbaru', tag: 'Integrasia', warna: 'hijau' },
 ]
 const NAMA_STATUS = { menunggu: 'Menunggu', berjalan: 'Berjalan…', selesai: 'Selesai', gagal: 'Gagal', dilewati: 'Dilewati' }
 

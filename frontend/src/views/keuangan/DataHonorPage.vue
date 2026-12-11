@@ -9,6 +9,7 @@ import HasilHitung from '../../components/HasilHitung.vue'
 import { useTabel, teks, angka } from '../../lib/useTabel.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
+import { ingat } from '../../lib/ingat.js'
 import StatusBadge from '../../components/StatusBadge.vue'
 import PeriodeSelect from '../../components/PeriodeSelect.vue'
 import ThUrut from '../../components/ThUrut.vue'
@@ -23,6 +24,7 @@ const hapusCek = () => router.replace({ query: { ...route.query, cek: undefined 
 const cari = ref('')
 // Data tiruan hanya ada untuk Teknik Informatika dan Komputer, jadi itu pilihan awal (sesuai Figma).
 const filterJurusan = ref(USE_MOCK ? 'Teknik Informatika dan Komputer' : '')
+ingat('data-honor', { cari, filterJurusan })
 const jurusan = computed(() => [...new Set(honorState.dosen.map((d) => d.jurusan).filter(Boolean))].sort().map((nama) => ({ nama })))
 onMounted(muatDaftar)
 
@@ -39,7 +41,10 @@ const hasil = computed(() =>
   ),
 )
 // Urut hanya untuk nama, SKS lebih, dan honor. 25 baris per halaman.
-const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) => d.sksLebih), honor: angka((d) => d.honor) })
+const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) => d.sksLebih), honor: angka((d) => d.honor) }, 25, {
+  simpan: 'data-honor',
+  pemicu: () => [cari.value, filterJurusan.value, cek.value, honorState.semua, honorState.periode].join('|'),
+})
 </script>
 
 <template>

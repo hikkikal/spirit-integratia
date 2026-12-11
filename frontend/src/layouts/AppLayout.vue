@@ -62,7 +62,7 @@ async function keluar() {
     <aside class="side">
       <div class="side__brand">
         <BrandLogo :size="40" />
-        <span class="side__name">Integratia</span>
+        <span class="side__name">Integrasia</span>
       </div>
       <span class="chip">{{ ROLES[role]?.chip }}</span>
       <span class="side__cap">Menu</span>

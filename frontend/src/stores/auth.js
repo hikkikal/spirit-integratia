@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { AUTH_MODE, fetchMe } from '../services/auth.js'
 
-const KEY = 'integratia.user'
+const KEY = 'integrasia.user'
 
 // Mode mock menyimpan pengguna di sessionStorage supaya refresh tidak logout.
 // Mode SSO tidak menyimpan apa pun di browser: sumber kebenarannya sesi cookie di backend.

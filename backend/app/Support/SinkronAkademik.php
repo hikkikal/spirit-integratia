@@ -291,9 +291,17 @@ final class SinkronAkademik
         $m22 = microtime(true);
         $rekapBayar = [];
         $galat22 = null;
-        $simpan22 = function (array $rows) use (&$rekapBayar): void {
+        // Baris rekap Academia hanya memuat NIP dan Nama (tanpa id_sdm), jadi dicocokkan lewat NIP; id_sdm dipakai bila ada.
+        $nipKe = [];
+        foreach ($dosen as $d22) {
+            $nip22 = preg_replace('/\D+/', '', (string) ($d22['nip'] ?? ''));
+            if ($nip22 !== '') {
+                $nipKe[$nip22] = $d22['id_dosen'];
+            }
+        }
+        $simpan22 = function (array $rows) use (&$rekapBayar, $nipKe): void {
             foreach ($rows as $row22) {
-                $idDos22 = (string) ($row22['id_sdm'] ?? $row22['id_dosen'] ?? $row22['dosen'] ?? '');
+                $idDos22 = (string) ($nipKe[preg_replace('/\D+/', '', (string) ($row22['NIP'] ?? $row22['nip'] ?? ''))] ?? $row22['id_sdm'] ?? $row22['id_dosen'] ?? $row22['dosen'] ?? '');
                 if ($idDos22 !== '') {
                     $rekapBayar[$idDos22][] = $row22;
                 }
@@ -332,7 +340,7 @@ final class SinkronAkademik
                     $this->log(SinkronLog::kemajuan('/academia/public/rekap-penghasilan-dosen-bydosen', 'dosen', $n22, $total22, $m22));
                 }
                 $n22++;
-                if (isset($rekapBayar[$perDosen[$dId22]['sdm']])) {
+                if (isset($rekapBayar[$dId22])) {
                     continue;
                 }
                 $rr = $get('/academia/public/rekap-penghasilan-dosen-bydosen', ['dosen' => $perDosen[$dId22]['sdm'], 'id_tahun_akademik' => $smt, 'page' => 1, 'size' => 100]);
@@ -345,7 +353,7 @@ final class SinkronAkademik
                 }
                 $rows = Academia::daftar($rr['json']);
                 foreach ($rows as $row) {
-                    $rekapBayar[$perDosen[$dId22]['sdm']][] = $row;
+                    $rekapBayar[$dId22][] = $row;
                 }
             }
             $galat22 = ($rekapBayar === [] && $gagal22 > 0) ? $galat22 : null;

@@ -6,6 +6,7 @@ import { honorState, siapkanPeriode } from '../../stores/honor.js'
 import { getNpDetail, verifikasiNp } from '../../services/nonpengajaran.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
+import { kembaliKe } from '../../lib/kembali.js'
 import { useKoreksi } from '../../lib/useKoreksi.js'
 import KoreksiDosenModal from '../../components/KoreksiDosenModal.vue'
 import { auth } from '../../stores/auth.js'
@@ -76,7 +77,7 @@ const tutup = () => { terbuka.value = false }
   <p v-else-if="!detail" class="panel" role="alert">{{ galat || 'Belum ada kegiatan non-pengajaran untuk dosen ini pada periode ini.' }}</p>
   <template v-else>
     <div class="bar-atas">
-      <button v-if="!milikSendiri" class="kembali" type="button" @click="router.push(`${base}/non-pengajaran`)">← Kembali</button>
+      <button v-if="!milikSendiri" class="kembali" type="button" @click="kembaliKe(router, `${base}/non-pengajaran`)">← Kembali</button>
       <button v-if="kor.bisa.value && id" class="btn btn--ghost btn--sm" type="button" @click="kor.buka(id, detail.nama)">Koreksi data dosen</button>
     </div>
 

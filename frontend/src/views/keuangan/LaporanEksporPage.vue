@@ -7,6 +7,7 @@ import { auth } from '../../stores/auth.js'
 import { angka, rupiah } from '../../lib/format.js'
 import { useTabel, teks, angka as bandingAngka } from '../../lib/useTabel.js'
 import ThUrut from '../../components/ThUrut.vue'
+import { ingat } from '../../lib/ingat.js'
 import Pager from '../../components/Pager.vue'
 import { tanya } from '../../lib/konfirmasi.js'
 
@@ -16,6 +17,7 @@ const bisaEkspor = computed(() => auth.user?.role === 'keuangan')
 const jenis = ref('gabungan')
 const filterJurusan = ref('')
 const filterStatus = ref('terverifikasi') // bawaan: hanya yang sudah terverifikasi
+ingat('laporan', { jenis, filterJurusan, filterStatus })
 const terkunci = computed(() => !!honorState.terkunci[honorState.periode])
 
 const jurusanOpsi = ref([])
@@ -51,6 +53,8 @@ const kolom = computed(() => hasil.value.kolom)
 const tabel = useTabel(
   computed(() => hasil.value.baris),
   { nama: teks((r) => r.nama), bruto: bandingAngka((r) => r.bruto), netto: bandingAngka((r) => r.netto) },
+  25,
+  { simpan: 'laporan', pemicu: () => [honorState.periode, jenis.value, filterJurusan.value, filterStatus.value].join('|') },
 )
 const bisaUrut = (k) => ['nama', 'bruto', 'netto'].includes(k)
 const tampil = (r, k) => {

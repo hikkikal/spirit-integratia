@@ -1,16 +1,16 @@
-# Panduan Basis Data Integratia (`db/`)
+# Panduan Basis Data Integrasia (`db/`)
 
-Integratia menggunakan **PostgreSQL 14+** dengan skema yang dikelola langsung melalui berkas SQL. **Jangan jalankan `php artisan migrate`** (migrasi Laravel di `backend/database/migrations/` hanya membuat tabel bawaan framework dan tidak dipakai untuk skema aplikasi).
+Integrasia menggunakan **PostgreSQL 14+** dengan skema yang dikelola langsung melalui berkas SQL. **Jangan jalankan `php artisan migrate`** (migrasi Laravel di `backend/database/migrations/` hanya membuat tabel bawaan framework dan tidak dipakai untuk skema aplikasi).
 
 ## 1. Berkas di Folder Ini
 
 | Berkas | Fungsi |
 | :--- | :--- |
-| `integratia_db.sql` | Skrip penyelarasan skema lengkap **sampai migrasi 16**: kolom tambahan, tabel baru (`tarif_nonpengajaran`, `academia_hasil`, `prodi_academia`, `tarif_honor_personalia`, `riwayat_kepegawaian`, `honor_minggu`, `honor_minggu_kelas`, `ref_jabstruk_personalia`, `rekap_penghasilan_academia`, dll.), fungsi `samarkan()` dan `kepegawaian_pada()`, serta ke-13 *view* terbaru. Idempoten: aman dijalankan ulang di HeidiSQL (`F9`) maupun `psql`, dan tidak menghapus data pengguna atau hasil sinkronisasi. |
+| `integrasia_db.sql` | Skrip penyelarasan skema lengkap **sampai migrasi 16**: kolom tambahan, tabel baru (`tarif_nonpengajaran`, `academia_hasil`, `prodi_academia`, `tarif_honor_personalia`, `riwayat_kepegawaian`, `honor_minggu`, `honor_minggu_kelas`, `ref_jabstruk_personalia`, `rekap_penghasilan_academia`, dll.), fungsi `samarkan()` dan `kepegawaian_pada()`, serta ke-13 *view* terbaru. Idempoten: aman dijalankan ulang di HeidiSQL (`F9`) maupun `psql`, dan tidak menghapus data pengguna atau hasil sinkronisasi. |
 
 > **Penting:** skrip ini **menyelaraskan database yang sudah ada**. Ia mengandaikan tabel dasar (`users`, `roles`, `user_roles`, `dosen`, `periode`, `pengaturan`, `pengaturan_pajak`, `perhitungan`, `sinkronisasi`, dll.) sudah dibuat oleh skema dasar. Skema dasar (`schema.sql`) dan data awalnya (`seed.sql`) **belum ada di repositori ini**, sehingga skrip ini saja belum cukup untuk membangun database dari nol (lihat CHANGELOG, tugas `#3`).
 
-Isi migrasi yang sudah termuat di `integratia_db.sql` (ringkas):
+Isi migrasi yang sudah termuat di `integrasia_db.sql` (ringkas):
 
 | Migrasi | Isi |
 | :--- | :--- |
@@ -27,18 +27,18 @@ Setelah menjalankan skrip pada database yang sudah berisi data, jalankan **Hitun
 
 ```bash
 export PGCLIENTENCODING=UTF8
-psql -U postgres -h 127.0.0.1 -d integratia -f db/integratia_db.sql
+psql -U postgres -h 127.0.0.1 -d integrasia -f db/integrasia_db.sql
 ```
 
 Selalu backup dahulu bila database berisi data:
 
 ```bash
-pg_dump -U postgres -h 127.0.0.1 -Fc integratia > backup_integratia_$(date +%Y%m%d_%H%M).dump
+pg_dump -U postgres -h 127.0.0.1 -Fc integrasia > backup_integrasia_$(date +%Y%m%d_%H%M).dump
 ```
 
 ## 3. Data Referensi Minimal
 
-Data dosen, jurusan, prodi, tarif pengajaran, distribusi SKS, jadwal pertemuan, BKD, dan kegiatan non-pengajaran **tidak perlu di-seed**: seluruhnya ditarik lewat tombol **Sinkronisasi Data** (Personalia → Academia → SISTER). Yang perlu ada sebelum aplikasi dipakai adalah tabel referensi berikut. `tarif_nonpengajaran` dan pengaturan `basis_honor_minggu` sudah diisi oleh `integratia_db.sql`, sisanya diisi dengan skrip di bawah (semua `ON CONFLICT DO NOTHING`, aman diulang).
+Data dosen, jurusan, prodi, tarif pengajaran, distribusi SKS, jadwal pertemuan, BKD, dan kegiatan non-pengajaran **tidak perlu di-seed**: seluruhnya ditarik lewat tombol **Sinkronisasi Data** (Personalia → Academia → SISTER). Yang perlu ada sebelum aplikasi dipakai adalah tabel referensi berikut. `tarif_nonpengajaran` dan pengaturan `basis_honor_minggu` sudah diisi oleh `integrasia_db.sql`, sisanya diisi dengan skrip di bawah (semua `ON CONFLICT DO NOTHING`, aman diulang).
 
 ```sql
 -- 1) Daftar peran sistem
@@ -96,4 +96,4 @@ Peran **Dosen** (`id_role` 1) hanya valid untuk akun yang tertaut ke satu dosen 
 
 ## 5. Akun Login Lokal
 
-Akun lokal (`metode_login = 'lokal'`) hanya untuk pengembangan dan harus dimatikan di produksi dengan `LOGIN_LOKAL=false`. Kata sandi diatur lewat `php artisan integratia:atur-password <username>` (minimal 12 karakter). Jangan menyimpan akun demo dengan kata sandi yang pernah dibagikan di tempat umum.
+Akun lokal (`metode_login = 'lokal'`) hanya untuk pengembangan dan harus dimatikan di produksi dengan `LOGIN_LOKAL=false`. Kata sandi diatur lewat `php artisan integrasia:atur-password <username>` (minimal 12 karakter). Jangan menyimpan akun demo dengan kata sandi yang pernah dibagikan di tempat umum.

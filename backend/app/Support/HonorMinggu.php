@@ -31,6 +31,8 @@ final class HonorMinggu
         FROM riwayat_kepegawaian WHERE jenis IN ('jabfung', 'golongan', 'struktural')";
     public const TARIF = "SELECT id_ref_honor::text AS id_ref_honor, honor::text AS honor, expired_date::text AS expired, id_jabatan::text AS id_jabatan, nama_jabatan,
             id_golongan::text AS id_golongan, kode_golongan, nama_pangkat, id_jenis_kelas::text AS id_jenis_kelas, nama_jenis_kelas FROM tarif_honor_personalia";
+    // Referensi jabatan struktural Personalia (endpoint 21). wajib_mengajar di API terisi 0, jadi yang dipakai adalah level (DT-1/2/3).
+    public const JABSTRUK = "SELECT id_jabstruk::text AS id, lower(btrim(nama_jabstruk)) AS nama, nama_level_struktural AS level FROM ref_jabstruk_personalia";
     public const SIMPAN = HitungHonor::SIMPAN;
     public const BASIS = "SELECT nilai FROM pengaturan WHERE kunci = 'basis_honor_minggu'";
     public const HAPUS = "DELETE FROM honor_minggu WHERE id_dosen = CAST(:d AS uuid) AND id_smt = :s";
@@ -46,6 +48,33 @@ final class HonorMinggu
     // ------------------------------------------------------------------ kepegawaian menurut tanggal
 
     /** Nilai yang berlaku pada $tanggal dari baris riwayat satu dosen dan satu jenis; yang tanggal mulainya paling akhir menang. @return array{nilai:string,nilai_id:?string}|null */
+    /**
+     * Kunci SKS wajib (dt1/dt2/dt3) dari jabatan struktural Personalia, atau null bila bukan DT-1/2/3.
+     * Urutan: level pada teks jabatan -> referensi jabstruk menurut id jabatan -> referensi menurut nama jabatan (nama terpanjang yang cocok di awal).
+     * Level DS/TPND, tidak dikenal, atau ambigu dianggap bukan DT.
+     */
+    public static function kunciStruktural(array $str, array $refId, array $refNama): ?string
+    {
+        $dt = fn (?string $t) => $t !== null && preg_match('/\bDT\s*-?\s*([123])\b/i', $t, $m) ? 'dt' . $m[1] : null;
+        if (($k = $dt($str['nilai'])) !== null) {
+            return $k;
+        }
+        if (! empty($str['nilai_id']) && isset($refId[$str['nilai_id']])) {
+            return $dt($refId[$str['nilai_id']]);
+        }
+        $n = preg_replace('/\s+/', ' ', mb_strtolower(trim($str['nilai'])));
+        $pilih = null;
+        foreach ($refNama as $nama => $level) {
+            if ($nama !== '' && str_starts_with($n, $nama) && ($pilih === null || strlen($nama) > strlen($pilih))) {
+                $pilih = $nama;
+            }
+        }
+        if ($pilih === null || count($refNama[$pilih]) !== 1) {
+            return null;
+        }
+        return $dt((string) array_key_first($refNama[$pilih]));
+    }
+
     public static function pada(array $baris, string $tanggal): ?array
     {
         $pilih = null;
@@ -123,6 +152,11 @@ final class HonorMinggu
         if ($per->terkunci) {
             throw new \DomainException('Periode ini sudah dikunci dan tidak dapat dihitung ulang.', 409);
         }
+        // Arahan PNJ: Integrasia tidak menghitung honor sendiri. Bawaan: angka diambil dari rekap penghasilan Academia.
+        // Pengaturan 'sumber_honor' = 'integrasia' menyalakan kembali perhitungan lama (cadangan).
+        if (($baca("SELECT nilai FROM pengaturan WHERE kunci = 'sumber_honor'", [])[0]->nilai ?? 'academia') !== 'integrasia') {
+            return RekapAcademia::terapkan($baca, $tulis, $idSmt, $idDosen, $per);
+        }
         $hasil = ['periode' => $per->label, 'basis' => 'rencana', 'dosen' => 0, 'dihitung' => 0, 'minggu' => 0, 'bruto' => 0, 'ditandai' => 0,
             'dilewati' => ['disesuaikan' => 0, 'terverifikasi' => 0, 'terkunci' => 0], 'tanpa_tarif' => [], 'perlu_ditentukan' => []];
         $basis = $baca(self::BASIS, [])[0]->nilai ?? 'rencana';
@@ -141,6 +175,12 @@ final class HonorMinggu
         $riwayat = [];
         foreach ($baca(self::RIWAYAT, []) as $r) {
             $riwayat[$r->id_dosen][$r->jenis][] = (array) $r;
+        }
+        $refId = [];
+        $refNama = [];
+        foreach ($baca(self::JABSTRUK, []) as $r) {
+            $refId[$r->id] = $r->level;
+            $refNama[preg_replace('/\s+/', ' ', $r->nama)][$r->level ?? ''] = true;
         }
         $tugasPerTanggal = [];   // tanggal => [id_dosen => [jenis...]]; tugas dibaca sekali per tanggal acuan
         $petaPerTanggal = [];
@@ -228,10 +268,12 @@ final class HonorMinggu
                         }
                     }
                     $str = self::pada($riwayat[(string) $d->id_dosen]['struktural'] ?? [], $tgl);
-                    if ($str !== null && preg_match('/\bDT\s*-?\s*([123])\b/i', $str['nilai'], $ms)) {
-                        $kunci = 'dt' . $ms[1];   // Personalia: level struktural DT-1/2/3 pada tanggal itu
+                    $kunciStr = $str === null ? null : self::kunciStruktural($str, $refId, $refNama);
+                    if ($kunciStr !== null) {
+                        $kunci = $kunciStr;   // Personalia: level struktural DT-1/2/3 pada tanggal itu
                         $sumberWajib = 'tugas_tambahan';
                     } else {
+                        // Tanpa jabatan DT dari Personalia: hanya koreksi manual Keuangan (tugas tambahan sumber 'manual') yang berlaku; selain itu Dosen Biasa.
                         [$kunci, $catat] = HitungHonor::kelompokWajib($tugasPerTanggal[$tgl][$d->id_dosen] ?? [], $petaPerTanggal[$tgl]);
                         if ($catat !== null) {
                             $flags[] = $catat;

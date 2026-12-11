@@ -6,7 +6,7 @@ import { periodeOptions } from '../data/mock.js'
 // State bersama antar halaman Keuangan (periode terpilih, daftar dosen, kunci periode).
 // Mode API: daftar dosen dimuat dari backend per periode. Kunci periode & riwayat ekspor masih lokal (belum ada API).
 // Periode terpilih diingat di browser supaya tidak kembali ke periode awal saat halaman dimuat ulang.
-const KUNCI_PERIODE = 'integratia.periode'
+const KUNCI_PERIODE = 'integrasia.periode'
 function periodeTersimpan() {
   try { return localStorage.getItem(KUNCI_PERIODE) || null } catch { return null }
 }

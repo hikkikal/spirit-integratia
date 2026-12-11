@@ -21,6 +21,7 @@ const rumus = (k) => {
   if (k.lebih50 > 0) bagian.push(`${pecah(k.lebih50)} × ${setengah(t)}`)
   return bagian.length ? bagian.join(' + ') : '-'
 }
+const ketTautan = computed(() => { const c = String(props.detail.catatan ?? ''); const i = c.indexOf('kelas tidak cocok'); return i >= 0 ? c.slice(i) : '' })
 const persenPajak = (k) => (k.subtotal ? pecah((k.pajak / k.subtotal) * 100) + '%' : '')
 </script>
 
@@ -29,7 +30,7 @@ const persenPajak = (k) => (k.subtotal ? pecah((k.pajak / k.subtotal) * 100) + '
     <div class="bar">
       <div>
         <h2>Perhitungan honor minggu ini</h2>
-        <p class="ket">SKS wajib dipenuhi dari kelas bertarif terendah, SKS lebih dibayar dari kelas bertarif tertinggi. Hanya kelas yang hadir minggu ini yang dibayar.</p>
+        <p class="ket">Angka diambil langsung dari rekap penghasilan Academia, tanpa dihitung ulang oleh Integrasia. Rekap Academia hanya memuat total per kelompok tarif, jadi tiap kelas ditautkan ke kelompoknya lewat tarif Personalia dan jatah 100% / 50% / 0% / wajib kelompok itu dibagikan ke kelas-kelasnya (100% dulu, lalu 50%, 0%, wajib). Bila SKS kelas tidak cocok dengan rekap, rincian tampil per kelompok tarif.</p>
       </div>
     </div>
     <div class="ringkas">
@@ -73,7 +74,8 @@ const persenPajak = (k) => (k.subtotal ? pecah((k.pajak / k.subtotal) * 100) + '
         </tfoot>
       </table>
     </div>
-    <p class="ket">Honor kelas = SKS lebih × tarif per SKS (SKS lebih 50% dihitung setengah tarif). Pajak sesuai golongan, honor neto = honor kelas − pajak. {{ detail.pajakKet }}.</p>
+    <p v-if="ketTautan" class="ket" style="color:#92400e"><b>Kelas belum bisa dirinci:</b> {{ ketTautan }}</p>
+    <p class="ket">Sumber: rekap penghasilan Academia. Honor = SKS lebih × tarif per SKS (50% dihitung setengah tarif); pajak dan honor neto sesuai rekap.</p>
   </section>
 </template>
 

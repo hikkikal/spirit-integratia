@@ -1,5 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { kembaliKe } from '../../lib/kembali.js'
 import { tanya } from '../../lib/konfirmasi.js'
 import { honorState, siapkanPeriode, tandaiTerverifikasi } from '../../stores/honor.js'
 import { auth } from '../../stores/auth.js'
@@ -10,6 +12,7 @@ import StatusBadge from '../../components/StatusBadge.vue'
 import PeriodeSelect from '../../components/PeriodeSelect.vue'
 
 const props = defineProps({ id: String })
+const router = useRouter()
 const base = useBase()
 const rincian = ref(null)
 const selesai = ref(false)
@@ -62,7 +65,7 @@ async function verif() {
   <p v-else-if="!dosen" class="panel" role="alert">{{ galat || 'Dosen tidak ditemukan.' }}</p>
   <template v-else>
     <div class="top">
-      <RouterLink :to="`${base}/data-honor`" class="kembali">◂ Kembali</RouterLink>
+      <button type="button" class="kembali" @click="kembaliKe(router, `${base}/data-honor`)">◂ Kembali</button>
       <PeriodeSelect />
     </div>
 

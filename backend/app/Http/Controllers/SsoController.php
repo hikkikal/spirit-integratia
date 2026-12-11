@@ -40,7 +40,7 @@ class SsoController extends Controller
         return ['url' => Oidc::urlOtorisasi($meta['authorization_endpoint'], $cfg['client_id'], $cfg['redirect_uri'], $cfg['scopes'], $state, $nonce, $pkce['challenge'])];
     }
 
-    /** Langkah 2: tukar code dengan token, baca UserInfo, cocokkan ke akun Integratia, buat sesi. */
+    /** Langkah 2: tukar code dengan token, baca UserInfo, cocokkan ke akun Integrasia, buat sesi. */
     public function callback(Request $request)
     {
         $data = $request->validate(['code' => ['required', 'string', 'max:2048'], 'state' => ['required', 'string', 'max:256']]);
@@ -89,7 +89,7 @@ class SsoController extends Controller
         );
 
         $pesan = [
-            'tidak_terdaftar' => 'Akun SSO Anda belum terdaftar di Integratia. Hubungi admin.',
+            'tidak_terdaftar' => 'Akun SSO Anda belum terdaftar di Integrasia. Hubungi admin.',
             'ambigu' => 'Identitas Anda cocok dengan lebih dari satu data. Hubungi admin.',
             'bentrok' => 'Identitas Anda bentrok dengan akun lain. Hubungi admin.',
             'nonaktif' => 'Akun Anda nonaktif. Hubungi admin.',
@@ -121,12 +121,12 @@ class SsoController extends Controller
         return ['data' => ['nip' => $u->username, 'name' => $u->nama, 'role' => $roles[0], 'roles' => $roles]];
     }
 
-    /** Keluar dari Integratia; sesi SSO PNJ ikut diakhiri lewat end_session_endpoint hanya bila OIDC_POST_LOGOUT_URI diatur. */
+    /** Keluar dari Integrasia; sesi SSO PNJ ikut diakhiri lewat end_session_endpoint hanya bila OIDC_POST_LOGOUT_URI diatur. */
     public function logout(Request $request)
     {
         $url = null;
-        // Sesi CAS PNJ hanya diakhiri bila alamat kembali ke Integratia (OIDC_POST_LOGOUT_URI) sudah diatur; tanpa itu CAS menahan pengguna di
-        // halamannya sendiri. Jadi tanpa pengaturan itu, keluar = sesi Integratia berakhir lalu kembali ke halaman login Integratia.
+        // Sesi CAS PNJ hanya diakhiri bila alamat kembali ke Integrasia (OIDC_POST_LOGOUT_URI) sudah diatur; tanpa itu CAS menahan pengguna di
+        // halamannya sendiri. Jadi tanpa pengaturan itu, keluar = sesi Integrasia berakhir lalu kembali ke halaman login Integrasia.
         if ($request->session()->get('via_sso') && config('oidc.post_logout_uri')) {
             try {
                 $meta = $this->metadata();

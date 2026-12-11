@@ -1,9 +1,9 @@
 <?php
 /**
  * Uji sinkronisasi SISTER: SinkronSister + SisterKlien + SQL terhadap PostgreSQL, dengan SISTER palsu (uji/sister_palsu.php).
- *   PGDATABASE=integratia_uji php uji/uji_sinkron.php   (PGHOST, PGPORT, PGUSER, PGPASSWORD seperti uji_kueri.php)
+ *   PGDATABASE=integrasia_uji php uji/uji_sinkron.php   (PGHOST, PGPORT, PGUSER, PGPASSWORD seperti uji_kueri.php)
  * PERINGATAN: uji ini MENULIS dan MENGUBAH data (tidak dibatalkan di akhir), jadi hanya mau jalan di database yang namanya berakhiran _uji.
- * Buat: createdb integratia_uji; lalu muat db/schema.sql dan db/seed.sql ke sana. Jangan jalankan pada database kerja.
+ * Buat: createdb integrasia_uji; lalu muat db/schema.sql dan db/seed.sql ke sana. Jangan jalankan pada database kerja.
  * Controller dan perintah artisan butuh Laravel dan tidak diuji di sini.
  */
 require __DIR__ . '/../app/Support/Kueri.php';
@@ -17,12 +17,12 @@ use App\Support\SinkronSister;
 use App\Support\SisterGalat;
 use App\Support\SisterKlien;
 
-$namaDb = getenv('PGDATABASE') ?: 'integratia';
+$namaDb = getenv('PGDATABASE') ?: 'integrasia';
 if (! str_ends_with($namaDb, '_uji')) {
-    fwrite(STDERR, "Ditolak: uji ini mengubah data. Pakai database khusus uji, mis. PGDATABASE=integratia_uji (nama harus berakhiran _uji). Sekarang: $namaDb\n");
+    fwrite(STDERR, "Ditolak: uji ini mengubah data. Pakai database khusus uji, mis. PGDATABASE=integrasia_uji (nama harus berakhiran _uji). Sekarang: $namaDb\n");
     exit(2);
 }
-$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integratia');
+$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integrasia');
 $pdo = new PDO($dsn, getenv('PGUSER') ?: 'postgres', getenv('PGPASSWORD') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ]);
 function sel(string $sql, array $b = []): array { global $pdo; $s = $pdo->prepare($sql); $s->execute($b); return $s->fetchAll(); }
 function val(string $sql, array $b = []) { $r = sel($sql, $b)[0] ?? null; return $r ? array_values((array) $r)[0] : null; }
@@ -174,8 +174,8 @@ cek('pengajaran: 3 baris baru; kelas -CIT = Kerja Sama, lainnya Reguler',
 cek('pengajaran: detail terbawa (prodi, jenjang, tatap muka)', val('SELECT program_studi FROM pengajaran WHERE id_pengajaran = :i', ['i' => u(11)]) !== null
     && val('SELECT tatap_muka_realisasi FROM pengajaran WHERE id_pengajaran = :i', ['i' => u(11)]) == 14);
 cek('jurusan A terisi dari tabel program_studi (prodi + jenjang); B (prodi tidak dikenal) tetap kosong', val('SELECT id_jurusan FROM dosen WHERE id_dosen = :d', ['d' => $A]) === $jurTes && val('SELECT id_jurusan FROM dosen WHERE id_dosen = :d', ['d' => $B]) === null);
-cek('tugas tambahan A tersimpan; B tidak punya', (int) val('SELECT count(*) FROM tugas_tambahan_dosen WHERE id_dosen = :d', ['d' => $A]) === 1 && (int) val('SELECT count(*) FROM tugas_tambahan_dosen WHERE id_dosen = :d', ['d' => $B]) === 0);
-cek('keterangan endpoint 11 menyebut jenis tugas yang belum dipetakan', str_contains((string) ($e[10]->keterangan ?? ''), 'Kepala Unit Kerja'), $e[10] ?? null);
+cek('tugas tambahan SISTER tidak ditarik lagi (SKS wajib dari Personalia): tidak ada baris tugas sister', (int) val("SELECT count(*) FROM tugas_tambahan_dosen WHERE sumber = 'sister'") === 0);
+cek('endpoint 11 dilewati dengan alasan jabatan struktural Personalia', ($e[10]->status ?? null) === 'dilewati' && str_contains((string) ($e[10]->keterangan ?? ''), 'Personalia'), $e[10] ?? null);
 cek('keterangan endpoint 2 merinci pegawai SISTER (jenis dan status)', str_contains((string) ($e[1]->keterangan ?? ''), '5 pegawai di SISTER') && str_contains((string) $e[1]->keterangan, 'Dosen Aktif 3') && str_contains((string) $e[1]->keterangan, 'Tenaga Kependidikan Aktif 1'), $e[1]->keterangan ?? null);
 cek('BKD pengajaran A tersimpan (3 baris)', (int) val('SELECT count(*) FROM bkd_pengajaran WHERE id_dosen = :d AND id_smt = :s', ['d' => $A, 's' => $smt]) === 3);
 cek('BKD akhir hanya untuk periode yang disinkronkan', (int) val('SELECT count(*) FROM bkd_akhir WHERE id_dosen = :d', ['d' => $A]) === 1);

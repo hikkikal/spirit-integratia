@@ -1,6 +1,6 @@
-# Integratia – Frontend
+# Integrasia – Frontend
 
-Antarmuka Single Page Application (SPA) berbasis **Vue 3 (`^3.5`)**, **Vue Router 4**, dan **Vite 6** untuk sistem Integratia.
+Antarmuka Single Page Application (SPA) berbasis **Vue 3 (`^3.5`)**, **Vue Router 4**, dan **Vite 6** untuk sistem Integrasia.
 
 ## Instalasi & Menjalankan
 

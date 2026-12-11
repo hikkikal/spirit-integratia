@@ -11,6 +11,7 @@ import { getNpDaftar } from '../../services/nonpengajaran.js'
 import { JENIS_KEGIATAN } from '../../data/nonpengajaran.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
+import { ingat } from '../../lib/ingat.js'
 import { useKoreksi } from '../../lib/useKoreksi.js'
 import KoreksiDosenModal from '../../components/KoreksiDosenModal.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
@@ -28,6 +29,7 @@ const hapusCek = () => router.replace({ query: { ...route.query, cek: undefined 
 const cari = ref('')
 const jenis = ref([]) // boleh pilih lebih dari satu; kosong = semua
 const filterJurusan = ref(USE_MOCK ? 'Teknik Informatika dan Komputer' : '')
+ingat('np-daftar', { cari, jenis, filterJurusan })
 const semua = ref([]) // tanpa filter jenis/kata kunci, untuk pilihan jurusan
 const baris = ref([])
 const muat = ref(false)
@@ -64,7 +66,10 @@ const jurusan = computed(() => [...new Set(semua.value.map((d) => d.jurusan).fil
 const cocokJenis = (d) => !jenis.value.length || d.jenis.some((j) => jenis.value.includes(j))
 const ubahJenis = (j) => { jenis.value = jenis.value.includes(j) ? jenis.value.filter((x) => x !== j) : [...jenis.value, j] }
 const hasil = computed(() => baris.value.filter((d) => cocokJenis(d) && (!filterJurusan.value || d.jurusan === filterJurusan.value) && d.nama.toLowerCase().includes(cari.value.trim().toLowerCase()) && (!cek.value || d.flag?.includes(cek.value))))
-const tabel = useTabel(hasil, { nama: teks((d) => d.nama), honor: angka((d) => d.honor) })
+const tabel = useTabel(hasil, { nama: teks((d) => d.nama), honor: angka((d) => d.honor) }, 25, {
+  simpan: 'np-daftar',
+  pemicu: () => [cari.value, jenis.value.join(','), filterJurusan.value, cek.value, honorState.periode].join('|'),
+})
 const ringkas = computed(() => ({
   dosen: hasil.value.length,
   kegiatan: hasil.value.reduce((a, d) => a + d.jumlahKegiatan, 0),

@@ -655,7 +655,7 @@ final class Academia
             }
             $kita = $hit[self::norm($k['mk'] !== '' ? $k['mk'] : ($s['mata_kuliah'] ?? '')) . '|' . self::norm($k['kelas'])] ?? null;
             $le = ['academia' => $k['lebih'] ?? null, 'kita' => $kita];
-            // Pembagian kelebihan SKS per kelas versi akademik hanya ditampilkan (kolom Kelebihan SKS), tidak menjadikan status "berbeda": yang dibayar mengikuti Perdir dan tarif Integratia.
+            // Pembagian kelebihan SKS per kelas versi akademik hanya ditampilkan (kolom Kelebihan SKS), tidak menjadikan status "berbeda": yang dibayar mengikuti Perdir dan tarif Integrasia.
             $hasil[] = ['info' => ['prodi' => $k['prodi'] ?? '', 'jenis' => $k['jenis'] ?? '', 'jml_dosen' => $k['jml_dosen'] ?? null], 'lebih' => $le, 'mk' => $k['mk'] !== '' ? $k['mk'] : ($s['mata_kuliah'] ?? ''), 'kelas' => $k['kelas'] !== '' ? $k['kelas'] : ($s['kelas'] ?? ''), 'academia' => $a, 'sister' => $si, 'status' => $beda === [] ? 'cocok' : 'selisih', 'selisih' => $beda];
         }
         foreach ($sis as $i => $s) {

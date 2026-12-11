@@ -1,3 +1,4 @@
+import { lupakanKeadaan } from '../lib/ingat.js'
 import { api } from './api.js'
 
 // "sso"  = produksi: login lewat SSO PNJ (OpenID Connect), diselesaikan backend Laravel.
@@ -58,6 +59,7 @@ export async function mockLogin({ nip, role }) {
 
 // Backend membalas { logout_url } (alamat logout SSO) supaya sesi SSO ikut berakhir.
 export async function logout() {
+  lupakanKeadaan() // keadaan daftar (halaman, filter) milik pengguna ini tidak ikut ke sesi berikutnya
   if (AUTH_MODE === 'mock') return null
   const res = await api('/logout', { method: 'POST' })
   return res?.logout_url ?? null

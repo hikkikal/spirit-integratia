@@ -134,7 +134,7 @@ final class SinkronPersonalia
     /** Nama prodi tanpa awalan jenjang: "Sarjana Terapan Teknik Informatika" menjadi "teknik informatika". */
     public static function tanpaJenjang(?string $s): string
     {
-        $n = self::norm($s);
+        $n = self::norm(preg_replace('/\(.*?\)/u', ' ', (string) $s));   // "(Kampus Kab. Demak)" bukan bagian nama prodi
         $n = preg_replace('/^(program studi|prodi)\s+/', '', $n);
         $n = preg_replace('/^(sarjana terapan|diploma iii|diploma iv|diploma 3|diploma 4|diploma tiga|diploma empat|magister terapan|magister|doktor terapan|doktor|sarjana|d ?3|d ?4|s ?2|s ?3)\s+/', '', $n);
         return $n;
@@ -171,14 +171,16 @@ final class SinkronPersonalia
             return;
         }
         $prodi = [];
+        $muncul = [];   // id prodi => [id jurusan yang mengembalikannya]
         $gagalProdi = 0;
         foreach ($jur['baris'] as $j) {
             if (empty($j['id'])) {
                 continue;
             }
-            $p = Academia::ambilSemua($this->get, '/academia/public/program-studi', ['id_jurusan' => $j['id']], 50, 20);
-            if ($p['galat'] !== null && $p['galat']['status'] === 404) {
-                $p = Academia::ambilSemua($this->get, '/academiav2/public/program-studi', ['id_jurusan' => $j['id']], 50, 20);
+            // AcademiaV2 mendukung filter id_jurusan; v1 mengabaikannya (mengembalikan semua prodi), jadi v2 didahulukan.
+            $p = Academia::ambilSemua($this->get, '/academiav2/public/program-studi', ['id_jurusan' => $j['id']], 50, 20);
+            if ($p['galat'] !== null && $p['galat']['status'] !== 401) {
+                $p = Academia::ambilSemua($this->get, '/academia/public/program-studi', ['id_jurusan' => $j['id']], 50, 20);
             }
             if ($p['galat'] !== null && $p['galat']['status'] === 401) {
                 $this->periksa($p['galat']);
@@ -188,13 +190,29 @@ final class SinkronPersonalia
                 continue;
             }
             foreach ($p['baris'] as $x) {
-                if (! empty($x['id'])) {
-                    $prodi[$x['id']] = [
-                        'kode' => (string) ($x['kode_program_studi'] ?? $x['kode_prodi'] ?? $x['kode'] ?? ''),
-                        'nama' => (string) ($x['nama_program_studi'] ?? $x['nama_prodi'] ?? $x['nama'] ?? ''),
-                        'jurusan' => (string) $j['id'],
-                    ];
+                if (empty($x['id'])) {
+                    continue;
                 }
+                $muncul[$x['id']][(string) $j['id']] = true;
+                $prodi[$x['id']] = [
+                    'kode' => (string) ($x['kode_program_studi'] ?? $x['kode_prodi'] ?? $x['kode'] ?? ''),
+                    'nama' => (string) ($x['nama_program_studi'] ?? $x['nama_prodi'] ?? $x['nama'] ?? ''),
+                    // jurusan milik rekord itu sendiri bila API menyertakannya
+                    'sendiri' => (string) ($x['id_jurusan'] ?? $x['jurusan_id'] ?? ($x['jurusan']['id'] ?? '')),
+                ];
+            }
+        }
+        // Jurusan prodi: milik rekord sendiri; bila tidak ada, hanya bila prodi itu muncul di tepat satu jurusan.
+        // Kalau filter API tidak bekerja, setiap prodi muncul di semua jurusan -> dibiarkan kosong, bukan ditebak.
+        $ambigu = 0;
+        foreach ($prodi as $pid => $p) {
+            if ($p['sendiri'] !== '') {
+                $prodi[$pid]['jurusan'] = $p['sendiri'];
+            } elseif (count($muncul[$pid]) === 1) {
+                $prodi[$pid]['jurusan'] = (string) array_key_first($muncul[$pid]);
+            } else {
+                $prodi[$pid]['jurusan'] = null;
+                $ambigu++;
             }
         }
         $baru = [];
@@ -232,7 +250,7 @@ final class SinkronPersonalia
             foreach ($prodi as $pid => $p) {
                 $this->q('INSERT INTO prodi_academia (id_prodi_academia, kode, nama, id_jurusan) VALUES (CAST(:i AS uuid), :k, :n, CAST(:j AS uuid))
                           ON CONFLICT (id_prodi_academia) DO UPDATE SET kode = EXCLUDED.kode, nama = EXCLUDED.nama, id_jurusan = EXCLUDED.id_jurusan',
-                    ['i' => $pid, 'k' => $p['kode'], 'n' => $p['nama'], 'j' => $idLokal[$p['jurusan']] ?? null]);
+                    ['i' => $pid, 'k' => $p['kode'], 'n' => $p['nama'], 'j' => $p['jurusan'] === null ? null : ($idLokal[$p['jurusan']] ?? null)]);
             }
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -240,7 +258,8 @@ final class SinkronPersonalia
             throw $e;
         }
         $ket = count($jur['baris']) . ' jurusan, ' . count($prodi) . ' program studi'
-            . ($baru ? '; jurusan baru dari API: ' . implode(', ', $baru) : '') . ($gagalProdi ? "; prodi $gagalProdi jurusan gagal diambil" : '');
+            . ($baru ? '; jurusan baru dari API: ' . implode(', ', $baru) : '') . ($gagalProdi ? "; prodi $gagalProdi jurusan gagal diambil" : '')
+            . ($ambigu ? "; $ambigu prodi tidak jelas jurusannya (API tidak memisahkan per jurusan), dikosongkan" : '');
         $this->sudah[20] = true;
         $this->catat($id, 20, 'berhasil', microtime(true) - $t, count($prodi), $ket);
     }

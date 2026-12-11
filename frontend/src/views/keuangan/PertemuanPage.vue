@@ -7,6 +7,7 @@ import { getDetailHonor } from '../../services/data.js'
 import { tanggalPanjang } from '../../lib/format.js'
 import PerhitunganMinggu from '../../components/PerhitunganMinggu.vue'
 import { useBase } from '../../lib/useBase.js'
+import { kembaliKe as balik } from '../../lib/kembali.js'
 
 // Pertemuan dan pencocokan kelas dengan SISTER, untuk satu minggu (atau semua kelas bila minggu tidak dipilih).
 // id kosong = milik dosen yang sedang login. Alamat: .../pertemuan?periode=...&minggu=N
@@ -24,7 +25,7 @@ async function muat() {
   try {
     if (!props.periode) await siapkanPeriode()
     data.value = await getAcademia(props.id || null, periodeAktif.value)
-    // Kelebihan SKS minggu ini: hasil hitung Integratia (Academia tidak mengenal beban lebih)
+    // Kelebihan SKS minggu ini: hasil hitung Integrasia (Academia tidak mengenal beban lebih)
     hitungMinggu.value = null
     if (props.minggu) {
       try { hitungMinggu.value = await getDetailHonor(props.id || null, periodeAktif.value, props.minggu) } catch { hitungMinggu.value = null }
@@ -50,7 +51,7 @@ const baris = computed(() => {
 const rentang = (m) => (m?.dari ? (m.dari === m.sampai ? tanggalPanjang(m.dari) : `${tanggalPanjang(m.dari)} – ${tanggalPanjang(m.sampai)}`) : '')
 const LABEL = { cocok: 'Cocok', selisih: 'Berbeda', hanya_academia: 'Hanya di Academia', hanya_sister: 'Hanya di SISTER' }
 const nilai = (v) => (v === null || v === undefined ? '–' : v)
-// Beban lebih dihitung Integratia dari SKS Academia (Academia sendiri tidak punya beban lebih), jadi tidak ada pembanding: hanya ditampilkan.
+// Beban lebih dihitung Integrasia dari SKS Academia (Academia sendiri tidak punya beban lebih), jadi tidak ada pembanding: hanya ditampilkan.
 const lebihHitung = (b, i) => {
   if (hitungMinggu.value) {
     const k = hitungMinggu.value.kelas.find((x) => norm(x.mk) === norm(`${b.mk} (${b.kelas})`))
@@ -58,7 +59,7 @@ const lebihHitung = (b, i) => {
   }
   return b.lebih?.kita?.[i] ?? null
 }
-const kembaliKe = () => router.push({ path: props.id ? `${base}/data-honor/${props.id}` : `${base}/rincian`, query: { periode: periodeAktif.value } })
+const kembaliKe = () => balik(router, { path: props.id ? `${base}/data-honor/${props.id}` : `${base}/rincian`, query: { periode: periodeAktif.value } })
 const jumlahCocok = computed(() => baris.value.filter((b) => b.status === 'cocok').length)
 const jumlahBeda = computed(() => baris.value.filter((b) => b.status === 'selisih').length)
 const jumlahSepihak = computed(() => baris.value.filter((b) => b.status === 'hanya_academia' || b.status === 'hanya_sister').length)
@@ -118,7 +119,7 @@ const approval = (v) => APPROVAL[v] ?? [v ? `Approval ${v}` : '–', 'info']
               <th class="c">SKS<div class="sub-lbl"><span>Academia</span><span>SISTER</span></div></th>
               <th class="c">Pertemuan rencana<div class="sub-lbl"><span>Academia</span><span>SISTER</span></div></th>
               <th class="c">Pertemuan terealisasi<div class="sub-lbl"><span>Academia</span><span>SISTER</span></div></th>
-              <th class="c">Beban lebih (hitungan Integratia)<div class="sub-lbl"><span>100%</span><span>50%</span><span>0%</span></div></th>
+              <th class="c">Beban lebih (rekap Academia)<div class="sub-lbl"><span>100%</span><span>50%</span><span>0%</span></div></th>
               <th>Status</th>
             </tr>
           </thead>

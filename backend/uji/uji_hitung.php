@@ -7,7 +7,7 @@ require __DIR__ . '/../app/Support/HitungHonor.php';
 
 use App\Support\HitungHonor as H;
 
-$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integratia');
+$dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', getenv('PGHOST') ?: 'localhost', getenv('PGPORT') ?: '5432', getenv('PGDATABASE') ?: 'integrasia');
 $pdo = new PDO($dsn, getenv('PGUSER') ?: 'postgres', getenv('PGPASSWORD') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ]);
 $baca = function (string $sql, array $b = []) use ($pdo) { $s = $pdo->prepare($sql); $s->execute($b); return $s->fetchAll(); };
 $tulis = function (string $sql, array $b = []) use ($pdo) { $pdo->prepare($sql)->execute($b); };
@@ -80,7 +80,7 @@ cek('hitung ulang dua kali menghasilkan angka yang sama (idempoten)', $pa === $p
 // (1b) dosen struktural: tugas tambahan + tabel pemetaan
 $dx = $one("SELECT id_dosen FROM perhitungan WHERE id_smt = '20252' AND sumber_sks_wajib <> 'manual' AND id_dosen <> :b LIMIT 1", ['b' => $idDosenB])->id_dosen;
 $wajibDx = fn () => $one("SELECT sks_wajib::float AS w, sumber_sks_wajib FROM perhitungan WHERE id_dosen = :i AND id_smt = '20252'", ['i' => $dx]);
-$tulis("INSERT INTO tugas_tambahan_dosen (id_tugas, id_dosen, jenis_tugas, tanggal_mulai) VALUES (gen_random_uuid(), :i, 'Kepala Unit Kerja', '2025-01-01')", ['i' => $dx]);
+$tulis("INSERT INTO tugas_tambahan_dosen (id_tugas, id_dosen, jenis_tugas, tanggal_mulai, sumber) VALUES (gen_random_uuid(), :i, 'Kepala Unit Kerja', '2025-01-01', 'manual')", ['i' => $dx]);
 $h = H::hitungPeriode($baca, $tulis, '20252');
 cek('tugas belum dipetakan: dosen tidak dihitung, dilaporkan perlu ditentukan (tidak ditebak)', count(array_filter($h['perlu_ditentukan'], fn ($r) => str_contains($r, 'kepala unit kerja'))) === 1, $h['perlu_ditentukan']);
 $tulis("INSERT INTO pemetaan_tugas_tambahan (jenis_tugas, kelompok) VALUES ('kepala unit kerja', 2)");

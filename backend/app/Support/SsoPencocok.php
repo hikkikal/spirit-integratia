@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * Mencocokkan identitas dari SSO (OpenID Connect) ke akun Integratia. Tidak bergantung pada Laravel:
+ * Mencocokkan identitas dari SSO (OpenID Connect) ke akun Integrasia. Tidak bergantung pada Laravel:
  * query dijalankan lewat closure $baca(sql, bind): array dan $tulis(sql, bind): void, seperti HitungHonor.
  *
  * Urutan:

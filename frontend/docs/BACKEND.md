@@ -15,7 +15,7 @@ Vue  ──GET /api/me──► { data: { nip, name, role, roles } } ──► a
 ```
 
 Aturan yang dijaga backend:
-- Peran berasal dari tabel `users`/`user_roles` milik Integratia, bukan dari SSO. Akun SSO yang belum terdaftar ditolak.
+- Peran berasal dari tabel `users`/`user_roles` milik Integrasia, bukan dari SSO. Akun SSO yang belum terdaftar ditolak.
 - Peran aktif divalidasi di server pada setiap rute (`PeranAktif`); pembatasan di frontend hanya kenyamanan.
 - `POST /api/role` hanya menerima peran yang benar-benar dimiliki pengguna.
 - Cookie sesi Sanctum stateful (`HttpOnly`); permintaan mutasi memerlukan `X-XSRF-TOKEN`. CORS hanya untuk domain frontend dengan `supports_credentials=true`.

@@ -1,6 +1,17 @@
-# Changelog & Daftar Tugas Integratia
+# Changelog & Daftar Tugas Integrasia
 
 ## Riwayat Perubahan
+
+### [0.9.3] — Rename Integrasia, Tombol Kembali Mengingat Keadaan & Ekspor Seragam (Tahap 8–10)
+**Ditambahkan & Diubah**
+- **Nama sistem menjadi Integrasia** (sebelumnya Integratia) di kode, dokumen, judul halaman, nama paket, kunci localStorage (`integrasia.user`, `integrasia.periode`), perintah artisan (`integrasia:atur-password`), dan nilai pengaturan `sumber_honor` (`integrasia`). Berkas `db/integratia_db.sql` menjadi `db/integrasia_db.sql`.
+- **Tombol Kembali tidak lagi mereset:** Kembali memakai riwayat browser, sehingga halaman, urutan, pencarian, filter, dan kategori catatan (`?cek=`) pulih persis seperti sebelum membuka detail. Daftar Data Honor, Non-Pengajaran, dan Laporan menyimpan keadaannya di memori (`lib/ingat.js`, `lib/kembali.js`, `useTabel` opsi `simpan`/`pemicu`). Halaman hanya kembali ke 1 bila filter/pencarian benar-benar berubah. Keadaan hilang saat browser di-refresh atau logout.
+- **Ekspor Excel/PDF seragam:** Excel memakai Arial (setara metrik Helvetica pada PDF); nama dosen dirapikan sama dengan tampilan layar dan diurutkan A–Z; gelar tidak lagi rusak (`S.Kom.`, `M.T.`, `Ph.D.`).
+- **Jurusan & SKS wajib (Tahap 8):** jurusan dipetakan lewat AcademiaV2 dan, bila kosong, dari kelas yang diajar; SKS wajib hanya dari jabatan struktural Personalia (DT-1/2/3) dan koreksi manual. Endpoint SISTER 11 dilewati.
+- **Rincian minggu per kelas dari rekap Academia (Tahap 10b):** tiap kelas ditautkan ke kelompok tarif rekap lewat tarif Personalia, lalu jatah 100%/50%/0%/wajib kelompok dibagikan ke kelas-kelasnya (angka Academia, tidak dihitung ulang). Bila SKS kelas tidak cocok dengan rekap, tampil per kelompok tarif seperti sebelumnya.
+- **Honor dari rekap penghasilan Academia (Tahap 9, migrasi 17):** Integrasia menyalin rekap (per minggu) sebagai pembanding/validasi; perhitungan sendiri dapat dinyalakan lagi lewat pengaturan `sumber_honor = 'integrasia'`.
+
+**Perlu dilakukan saat memasang:** timpa berkas, hapus `db/integratia_db.sql` lama, dan jalankan `db/migrasi_17.sql`. Pengguna akan keluar sekali (kunci localStorage berganti).
 
 ### [0.9.2] — Rincian Minggu Terpadu, Info Jabatan Struktural & Ketahanan Sinkronisasi (Tahap 7d–7h)
 **Ditambahkan & Diubah**
@@ -21,7 +32,7 @@
 - **Ringkasan semester (Tahap 7b, migrasi 16):** SKS terlaksana/wajib/lebih dan pembagian 100%/50%/0% memakai minggu dengan beban penuh (SKS tertinggi), bukan rata-rata antarminggu, sehingga tidak ada SKS desimal kecuali kelas team teaching. Rupiah tetap jumlah semua minggu. `v_detail_honor_kelas` mengikuti aturan yang sama.
 - **Pembagian SKS wajib/lebih atas seluruh kelas semester (Tahap 7c):** wajib diisi dari tarif terendah dan lebih dari tarif tertinggi dihitung atas semua kelas dosen, lalu tiap minggu hanya membayar kelas yang hadir. Minggu yang hanya berisi kelas bertarif tinggi kini dibayar sebagai beban lebih. Halaman "Total semester" dihapus.
 
-**Perlu dilakukan saat memasang:** jalankan `db/integratia_db.sql` (sudah memuat migrasi 15–16), lalu **Hitung ulang honor** karena pembagian SKS berubah.
+**Perlu dilakukan saat memasang:** jalankan `db/integrasia_db.sql` (sudah memuat migrasi 15–16), lalu **Hitung ulang honor** karena pembagian SKS berubah.
 
 ### [0.9.0] — Perombakan Penuh Arsitektur Personalia + Academia + SISTER Validasi (Tahap 1–4)
 **Ditambahkan & Dirombak**
@@ -49,7 +60,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `#1` | Konfirmasi arti `status_approval` & sumber data realisasi pertemuan ke TIK, lalu ubah `basis_honor_minggu` dari `rencana` ke `approval` | Integrasi / Bisnis | Tinggi | Menunggu konfirmasi TIK |
 | `#2` | Fitur **Kunci Periode** (*lock/unlock*) penuh dari UI Keuangan/Admin | Fitur | Sedang | Belum dikerjakan |
-| `#3` | Menyamakan skrip *fresh install* database kosong (gabungan `schema.sql` + `seed.sql` + `integratia_db.sql`) di folder `db/`; skema dasar dan seed belum ada di repositori | Database | Sedang | Perlu dirapikan |
+| `#3` | Menyamakan skrip *fresh install* database kosong (gabungan `schema.sql` + `seed.sql` + `integrasia_db.sql`) di folder `db/`; skema dasar dan seed belum ada di repositori | Database | Sedang | Perlu dirapikan |
 | `#4` | Uji coba akhir & *deployment* di server produksi **Nginx + PHP-FPM** | DevOps / QA | Tinggi | Siap diuji |
 | `#5` | Konfirmasi ke TIK: akses Open API PNJ dari luar jaringan PNJ (hosting publik), redirect URI SSO untuk domain staging/produksi | Integrasi / DevOps | Tinggi | Menunggu konfirmasi TIK |
 | `#6` | Konfirmasi ke TIK: satuan tarif `honor`, arti `id_jabatan` di tarif vs jabatan pegawai, dan apakah `sks` distribusi Academia adalah SKS kelas penuh atau bagian dosen | Integrasi / Bisnis | Sedang | Menunggu konfirmasi TIK |
