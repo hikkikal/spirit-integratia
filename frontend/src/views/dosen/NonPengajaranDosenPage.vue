@@ -47,7 +47,9 @@ const sudah = computed(() => detail.value?.status === 'terverifikasi')
   <template v-else>
     <section class="ringkas">
       <div class="kartu"><span>Total Kegiatan</span><strong>{{ detail.totalKegiatan }}</strong></div>
-      <div class="kartu"><span>Total Honor (Bruto)</span><strong>{{ rupiah(detail.totalHonor) }}</strong></div>
+      <div class="kartu"><span>Total Honor (Bruto)</span><strong>{{ detail.totalHonor == null ? 'Belum tersedia' : rupiah(detail.totalHonor) }}</strong></div>
+      <div class="kartu"><span>Pajak (PPh)</span><strong>{{ detail.pajak == null ? 'Belum tersedia' : rupiah(detail.pajak) }}</strong></div>
+      <div class="kartu"><span>Total Honor (Netto)</span><strong>{{ detail.netto == null ? 'Belum tersedia' : rupiah(detail.netto) }}</strong></div>
       <div class="kartu"><span>Status verifikasi</span><strong :class="sudah ? 'ok' : 'tunggu'">{{ sudah ? 'Terverifikasi' : 'Menunggu Verifikasi' }}</strong></div>
     </section>
 
@@ -56,7 +58,7 @@ const sudah = computed(() => detail.value?.status === 'terverifikasi')
         <div class="scroll-x">
           <table class="tbl tbl--line">
             <thead>
-              <tr><th>No</th><th>Judul</th><th>Jenis Kegiatan</th><th>Kategori kegiatan</th><th>Program studi</th><th>Status BKD</th><th class="r">Honor bruto</th></tr>
+              <tr><th>No</th><th>Judul</th><th>Jenis Kegiatan</th><th>Kategori kegiatan</th><th>Program studi</th><th>Status BKD</th><th class="r nominal">Honor bruto</th><th class="r nominal">Honor netto</th></tr>
             </thead>
             <tbody>
               <tr v-for="k in kegiatan" :key="k.no" class="klik" :class="{ pilih: pilih && pilih.no === k.no }" tabindex="0" :aria-label="`Lihat rincian: ${k.judul}`" @click="pilih = k" @keydown.enter="pilih = k">
@@ -64,13 +66,17 @@ const sudah = computed(() => detail.value?.status === 'terverifikasi')
                 <td><span class="np-tag">{{ k.jenis }}</span></td>
                 <td>{{ k.kategori }}</td><td>{{ k.prodi || '-' }}</td>
                 <td><span v-if="k.statBkd" class="stat" :class="{ 'stat--lebih': k.statBkd === 'Beban lebih' }">{{ k.statBkd }}</span><span v-else class="kosong" title="Tidak ditemukan di BKD SISTER">–</span></td>
-                <td class="r">{{ rupiah(k.honor) }}</td>
+                <td class="r nominal">{{ k.honor == null ? '–' : rupiah(k.honor) }}</td>
+                <td class="r nominal">{{ k.netto == null ? '–' : rupiah(k.netto) }}</td>
               </tr>
-              <tr v-if="!kegiatan.length"><td colspan="7" class="kosong">Belum ada kegiatan pada periode ini.</td></tr>
+              <tr v-if="!kegiatan.length"><td colspan="8" class="kosong">Belum ada kegiatan pada periode ini.</td></tr>
             </tbody>
+            <tfoot>
+              <tr><td colspan="6"><strong>Total : {{ detail.totalKegiatan }} Kegiatan</strong></td><td class="r nominal"><strong>{{ detail.totalHonor == null ? '–' : rupiah(detail.totalHonor) }}</strong></td><td class="r nominal"><strong>{{ detail.netto == null ? '–' : rupiah(detail.netto) }}</strong></td></tr>
+            </tfoot>
           </table>
         </div>
-        <p class="total">Total : {{ detail.totalKegiatan }} Kegiatan</p>
+        <p class="cat2">Honor netto per kegiatan merupakan alokasi PPh total secara proporsional. Tanda – berarti belum tersedia.</p>
       </section>
 
       <aside v-if="pilih" class="panel samping" aria-live="polite">
@@ -86,7 +92,7 @@ const sudah = computed(() => detail.value?.status === 'terverifikasi')
 <style scoped>
 .head { display: flex; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; align-items: flex-start; }
 .ringkas { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-.kartu { background: #ffffff; border: 1px solid #a9bcb8; border-radius: 10px; padding: 12px 16px; display: grid; gap: 6px; min-width: 250px; font-size: 15px; color: #4a5755; }
+.kartu { background: #ffffff; border: 1px solid #a9bcb8; border-radius: 10px; padding: 12px 16px; display: grid; gap: 6px; min-width: 180px; flex: 1 1 180px; font-size: 15px; color: #4a5755; }
 .kartu strong { font-size: 20px; font-weight: 500; color: #000; }
 .kartu strong.ok { color: #0d8177; font-weight: 700; }
 .kartu strong.tunggu, dd.tunggu { color: #8a4b00; }
@@ -95,6 +101,10 @@ const sudah = computed(() => detail.value?.status === 'terverifikasi')
 .tbl :is(th, td) { font-size: 15px; padding: 14px 10px; }
 .np-tag { display: inline-block; font-size: 15px; border: 1px solid #a9bcb8; border-radius: 999px; padding: 3px 14px; background: #fff; }
 .r { text-align: right; }
+.nominal { white-space: nowrap; }
+.scroll-x { overflow-x: auto; }
+.tabel { min-width: 0; }
+.tbl tfoot td { border-top: 2px solid #33423f; }
 .klik { cursor: pointer; }
 .klik:hover, .klik:focus-visible, .klik.pilih { background: #e8f1ef; outline: none; }
 .total { font-weight: 600; font-size: 15px; margin: 12px 4px 4px; }

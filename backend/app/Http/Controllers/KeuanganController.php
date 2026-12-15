@@ -65,7 +65,8 @@ class KeuanganController extends Controller
             'ringkasan' => ['totalKelas' => count($kelas), 'sksTerlaksana' => Bentuk::angka($ringkas->sks_terlaksana ?? null),
                             'sksWajib' => Bentuk::angka($ringkas->sks_wajib ?? null), 'sksLebih' => Bentuk::angka($ringkas->sks_lebih ?? null),
                             'status' => Bentuk::status($ringkas->status_verifikasi ?? null),
-                            'catatan' => $ringkas->catatan ?? null, 'wajibKet' => $wajibKet],
+                            'catatan' => $ringkas->catatan ?? null, 'wajibKet' => $wajibKet,
+                            'cekVerifikasi' => Perhatian::cekVerifikasi($ringkas->catatan ?? null)],
             'mingguan' => [],
         ]];
     }
@@ -112,10 +113,16 @@ class KeuanganController extends Controller
     public function verifikasi(Request $request, string $id)
     {
         $p = $this->periodeDipilih($request);
-        $baris = DB::transaction(function () use ($request, $id, $p) {
+        // Catatan yang memblokir menolak verifikasi; catatan peringatan butuh alasan tertulis (dicatat di log aktivitas).
+        $cek = Perhatian::cekVerifikasi(DB::selectOne(Kueri::CATATAN_PERHITUNGAN, ['id' => $id, 'smt' => $p->id_smt])->catatan ?? null);
+        abort_if($cek['blok'] !== [], 422, 'Tidak dapat diverifikasi, selesaikan dulu catatan: ' . implode('; ', $cek['blok']) . '.');
+        $alasan = trim((string) $request->input('alasan', ''));
+        abort_if($cek['peringatan'] !== [] && mb_strlen($alasan) < 5, 422, 'Ada catatan yang perlu alasan tertulis (minimal 5 karakter): ' . implode('; ', $cek['peringatan']) . '.');
+        $baris = DB::transaction(function () use ($request, $id, $p, $cek, $alasan) {
             $n = DB::update(Kueri::VERIFIKASI, ['pengguna' => $request->user()->id_user, 'id' => $id, 'smt' => $p->id_smt]);
             if ($n === 1) {
-                DB::insert(Kueri::LOG, ['pelaku' => $request->user()->id_user, 'aksi' => 'Verifikasi honor', 'objek' => "dosen $id, periode {$p->label}",
+                DB::insert(Kueri::LOG, ['pelaku' => $request->user()->id_user, 'aksi' => 'Verifikasi honor', 'objek' => "dosen $id, periode {$p->label}"
+                    . ($cek['peringatan'] !== [] ? '; dengan catatan: ' . implode(' | ', $cek['peringatan']) . "; alasan: $alasan" : ''),
                     'peran' => $request->session()->get('peran_aktif'), 'status' => 'berhasil']);
             }
             return $n;

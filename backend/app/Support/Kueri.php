@@ -14,7 +14,6 @@ final class Kueri
         WHERE EXISTS (SELECT 1 FROM perhitungan p WHERE p.id_smt = pr.id_smt) ORDER BY pr.id_smt DESC LIMIT 1";
 
     // Pengguna dan peran
-    public const STRUKTURAL = "SELECT jabatan_struktural AS struktural, level_struktural FROM dosen WHERE id_dosen = :id";
     public const USER_PROFIL = "SELECT username, nama, email, id_dosen FROM users WHERE id_user = :id";
     public const USER_BY_USERNAME = "SELECT id_user, username, nama, id_dosen FROM users WHERE username = :username AND status_aktif";
     public const USER_BY_SSO = "SELECT id_user, username, nama, id_dosen, status_aktif FROM users WHERE metode_login = 'sso' AND (username = :u1 OR lower(email) = lower(:u2)) ORDER BY (username = :u3) DESC LIMIT 1";
@@ -24,14 +23,18 @@ final class Kueri
 
     // Dosen
     public const PROFIL = "SELECT v.nama, v.jabatan, v.jurusan, v.jenis_sdm, v.status_pegawai, v.nidn_samar, v.nip_samar, v.nuptk_samar,
-        (SELECT u.email FROM users u WHERE u.id_dosen = v.id_dosen ORDER BY (u.metode_login = 'lokal'), u.username LIMIT 1) AS email
+        (SELECT u.email FROM users u WHERE u.id_dosen = v.id_dosen ORDER BY (u.metode_login = 'lokal'), u.username LIMIT 1) AS email,
+        (SELECT d.homebase_nama FROM dosen d WHERE d.id_dosen = v.id_dosen) AS homebase
         FROM v_profil_dosen v WHERE v.id_dosen = :id";
+    public const STRUKTURAL = "SELECT coalesce((SELECT r.nilai FROM riwayat_kepegawaian r WHERE r.id_dosen = d.id_dosen AND r.jenis = 'struktural' AND r.berlaku_sampai IS NULL
+            ORDER BY r.berlaku_mulai DESC NULLS LAST, r.id DESC LIMIT 1), d.jabatan_struktural) AS struktural, d.level_struktural
+        FROM dosen d WHERE d.id_dosen = :id";
     public const RIWAYAT = "SELECT pr.label AS periode, p.sks_wajib, p.sks_terlaksana, p.sks_lebih, p.sks_100, p.sks_50, p.sks_0,
         p.bruto, p.pajak, p.netto, p.status_verifikasi
         FROM perhitungan p JOIN periode pr USING (id_smt) WHERE p.id_dosen = :id ORDER BY p.id_smt DESC";
     public const KELAS_PERIODE = "SELECT mk, kelas, kode_matakuliah, program_studi, jenjang_pendidikan, jenis_kelas, sks
         FROM v_rincian_kelas WHERE id_dosen = :id AND id_smt = :smt ORDER BY mk, kelas";
-    public const PERHITUNGAN = "SELECT p.id_perhitungan, d.nama_sdm AS nama, g.golongan, p.sks_wajib, p.sumber_sks_wajib, p.sks_terlaksana, p.sks_lebih,
+    public const PERHITUNGAN = "SELECT p.id_perhitungan, d.nama_sdm AS nama, g.golongan, p.sks_wajib, p.sks_terlaksana, p.sks_lebih,
         p.sks_100, p.sks_50, p.sks_0, p.bruto, p.pajak, p.netto, p.status_verifikasi, p.catatan
         FROM perhitungan p JOIN dosen d USING (id_dosen) LEFT JOIN v_dosen_golongan g USING (id_dosen) WHERE p.id_dosen = :id AND p.id_smt = :smt";
     public const DETAIL_KELAS = "SELECT no, mk, kelas, jenis_kelas, sks_kelas, sks_wajib_terpakai, sks_100, sks_50, sks_0,
@@ -63,6 +66,8 @@ final class Kueri
         WHERE EXISTS (SELECT 1 FROM kegiatan_nonpengajaran WHERE id_dosen = CAST(:id2 AS uuid) AND id_smt = CAST(:smt2 AS char(5)))
         ON CONFLICT (id_dosen, id_smt) DO UPDATE SET status_verifikasi = 'terverifikasi', diverifikasi_oleh = EXCLUDED.diverifikasi_oleh,
             diverifikasi_pada = EXCLUDED.diverifikasi_pada WHERE verifikasi_nonpengajaran.status_verifikasi <> 'terverifikasi'";
+
+    public const CATATAN_PERHITUNGAN = "SELECT catatan FROM perhitungan WHERE id_dosen = CAST(:id AS uuid) AND id_smt = :smt";
 
     // Tarif dan ketentuan
     public const TARIF_AKTIF = "SELECT jenis_kelas, golongan, tarif_per_sks, berlaku_mulai, dokumen, tentang FROM v_tarif_aktif ORDER BY jenis_kelas";

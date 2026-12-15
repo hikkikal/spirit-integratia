@@ -14,37 +14,48 @@ class Laporan
 
     private const PENGAJARAN_OK = "status_verifikasi IN ('terverifikasi','terkunci')";
 
+    /** Jabatan struktural dosen yang masih berlaku (riwayat Personalia, cadangan data dosen). $idDosen = ungkapan SQL id dosen. */
+    private static function sqlStruktural(string $idDosen): string
+    {
+        return "coalesce((SELECT r.nilai FROM riwayat_kepegawaian r WHERE r.id_dosen = $idDosen AND r.jenis = 'struktural' AND r.berlaku_sampai IS NULL
+                          ORDER BY r.berlaku_mulai DESC NULLS LAST, r.id DESC LIMIT 1),
+                         (SELECT dd.jabatan_struktural FROM dosen dd WHERE dd.id_dosen = $idDosen))";
+    }
+
     /** @return array{kolom:array,baris:array,total:array} */
     public static function susun(callable $baca, string $jenis, string $idSmt, string $jurusan, string $status): array
     {
         $jur = trim($jurusan);
         $b = ['smt' => $idSmt, 'jur1' => $jur, 'jur2' => $jur];
-        $uang = fn (string $k, string $j, int $l = 15) => ['k' => $k, 'judul' => $j, 'tipe' => 'uang', 'lebar' => $l];
+        $uang = fn (string $k, string $j, int $l = 14) => ['k' => $k, 'judul' => $j, 'tipe' => 'uang', 'lebar' => $l];
         $dasar = [
             ['k' => 'no', 'judul' => 'No', 'tipe' => 'angka', 'lebar' => 4],
-            ['k' => 'nama', 'judul' => 'Nama dosen', 'tipe' => 'teks', 'lebar' => 30],
-            ['k' => 'jabatan', 'judul' => 'Jabatan', 'tipe' => 'teks', 'lebar' => 16],
+            ['k' => 'nama', 'judul' => 'Nama dosen', 'tipe' => 'teks', 'lebar' => 25],
+            ['k' => 'jabatan', 'judul' => 'Jabatan', 'tipe' => 'teks', 'lebar' => 14],
+            ['k' => 'struktural', 'judul' => 'Status struktural', 'tipe' => 'teks', 'lebar' => 21],
             ['k' => 'golongan', 'judul' => 'Gol.', 'tipe' => 'teks', 'lebar' => 6],
-            ['k' => 'jurusan', 'judul' => 'Jurusan', 'tipe' => 'teks', 'lebar' => 22],
+            ['k' => 'jurusan', 'judul' => 'Jurusan', 'tipe' => 'teks', 'lebar' => 17],
         ];
+        $stP = self::sqlStruktural('id_dosen');
+        $stG = self::sqlStruktural('coalesce(p.id_dosen, n.id_dosen)');
         $akhir = [['k' => 'status', 'judul' => 'Status', 'tipe' => 'teks', 'lebar' => 14]];
 
         if ($jenis === 'pengajaran') {
             $ok = self::PENGAJARAN_OK;
             $kondisi = ['terverifikasi' => "AND $ok", 'menunggu' => "AND NOT ($ok)", 'semua' => ''][$status];
-            $rows = $baca("SELECT nama, jabatan, golongan, jurusan, sks_wajib, sks_terlaksana, sks_lebih, bruto, pajak, netto,
+            $rows = $baca("SELECT nama, jabatan, $stP AS struktural, golongan, jurusan, sks_wajib, sks_terlaksana, sks_lebih, bruto, pajak, netto,
                                   CASE WHEN $ok THEN 'Terverifikasi' ELSE 'Menunggu' END AS status
                            FROM v_data_honor WHERE id_smt = :smt AND (:jur1 = '' OR jurusan = :jur2) $kondisi ORDER BY nama", $b);
             $kolom = array_merge($dasar, [
-                ['k' => 'sks_wajib', 'judul' => 'SKS wajib', 'tipe' => 'desimal', 'lebar' => 9],
-                ['k' => 'sks_terlaksana', 'judul' => 'SKS terlaksana', 'tipe' => 'desimal', 'lebar' => 10],
-                ['k' => 'sks_lebih', 'judul' => 'SKS lebih', 'tipe' => 'desimal', 'lebar' => 9],
+                ['k' => 'sks_wajib', 'judul' => 'SKS wajib', 'tipe' => 'desimal', 'lebar' => 12],
+                ['k' => 'sks_terlaksana', 'judul' => 'SKS terlaksana', 'tipe' => 'desimal', 'lebar' => 17],
+                ['k' => 'sks_lebih', 'judul' => 'SKS lebih', 'tipe' => 'desimal', 'lebar' => 10],
                 $uang('bruto', 'Honor bruto'), $uang('pajak', 'Pajak'), $uang('netto', 'Honor neto'),
             ], $akhir);
             $jumlah = ['sks_wajib', 'sks_terlaksana', 'sks_lebih', 'bruto', 'pajak', 'netto'];
         } elseif ($jenis === 'nonpengajaran') {
             $kondisi = ['terverifikasi' => "AND status_verifikasi = 'terverifikasi'", 'menunggu' => "AND status_verifikasi <> 'terverifikasi'", 'semua' => ''][$status];
-            $rows = $baca("SELECT nama, jabatan, golongan, jurusan, jumlah_kegiatan, bruto, pajak, netto,
+            $rows = $baca("SELECT nama, jabatan, $stP AS struktural, golongan, jurusan, jumlah_kegiatan, bruto, pajak, netto,
                                   CASE WHEN status_verifikasi = 'terverifikasi' THEN 'Terverifikasi' ELSE 'Menunggu' END AS status
                            FROM v_np_honor WHERE id_smt = :smt AND (:jur1 = '' OR jurusan = :jur2) $kondisi ORDER BY nama", $b);
             $kolom = array_merge($dasar, [
@@ -59,7 +70,7 @@ class Laporan
             $kondisi = ['terverifikasi' => 'AND g.lengkap', 'menunggu' => 'AND NOT g.lengkap', 'semua' => ''][$status];
             $rows = $baca("SELECT * FROM (
                              SELECT coalesce(p.nama, n.nama) AS nama, coalesce(p.jabatan, n.jabatan) AS jabatan,
-                                    coalesce(p.golongan, n.golongan) AS golongan, coalesce(p.jurusan, n.jurusan) AS jurusan,
+                                    $stG AS struktural, coalesce(p.golongan, n.golongan) AS golongan, coalesce(p.jurusan, n.jurusan) AS jurusan,
                                     coalesce(p.bruto, 0)::bigint AS p_bruto, coalesce(n.bruto, 0)::bigint AS n_bruto,
                                     (coalesce(p.bruto, 0) + coalesce(n.bruto, 0))::bigint AS bruto,
                                     (coalesce(p.pajak, 0) + coalesce(n.pajak, 0))::bigint AS pajak,
@@ -83,10 +94,15 @@ class Laporan
         // (urutan database membedakan huruf besar dan kecil, sehingga nama KAPITAL terpisah dari yang lain).
         foreach ($rows as $r) {
             $r->nama = Bentuk::namaRapi($r->nama ?? '');
-            foreach (['jabatan', 'golongan', 'jurusan', 'status'] as $f) {
+            foreach (['jabatan', 'struktural', 'golongan', 'jurusan', 'status'] as $f) {
                 if (isset($r->{$f}) && is_string($r->{$f})) {
                     $r->{$f} = trim(preg_replace('/\s+/u', ' ', $r->{$f}));
                 }
+            }
+        }
+        foreach ($rows as $r) {
+            if (trim((string) ($r->struktural ?? '')) === '') {
+                $r->struktural = '-';
             }
         }
         usort($rows, fn ($a, $b) => strcmp(mb_strtolower($a->nama, 'UTF-8'), mb_strtolower($b->nama, 'UTF-8')));

@@ -7,8 +7,6 @@ import { getNpDetail, verifikasiNp } from '../../services/nonpengajaran.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
 import { kembaliKe } from '../../lib/kembali.js'
-import { useKoreksi } from '../../lib/useKoreksi.js'
-import KoreksiDosenModal from '../../components/KoreksiDosenModal.vue'
 import { auth } from '../../stores/auth.js'
 import StatusBadge from '../../components/StatusBadge.vue'
 import ProfilHonorCard from '../../components/ProfilHonorCard.vue'
@@ -37,7 +35,6 @@ async function muat() {
   selesai.value = true
 }
 onMounted(muat)
-const kor = useKoreksi(muat)
 watch(() => [props.id, honorState.periode], muat)
 
 async function verif() {
@@ -61,6 +58,8 @@ async function verif() {
   proses.value = false
 }
 const sudah = computed(() => detail.value?.status === 'terverifikasi')
+// Catatan yang memblokir verifikasi (server memeriksa ulang).
+const blok = computed(() => detail.value?.cekVerifikasi?.blok ?? [])
 
 // Rincian satu kegiatan (mengikuti Figma "Detail Kegiatan"). Baris tambahan dari SISTER (k.detail) tampil bila sudah tersedia.
 const pilih = ref(null)       // tetap terisi selama animasi tutup
@@ -78,26 +77,29 @@ const tutup = () => { terbuka.value = false }
   <template v-else>
     <div class="bar-atas">
       <button v-if="!milikSendiri" class="kembali" type="button" @click="kembaliKe(router, `${base}/non-pengajaran`)">← Kembali</button>
-      <button v-if="kor.bisa.value && id" class="btn btn--ghost btn--sm" type="button" @click="kor.buka(id, detail.nama)">Koreksi data dosen</button>
+     
     </div>
 
     <ProfilHonorCard :nama="detail.nama" :sub="[detail.jabatan, detail.jurusan].filter(Boolean).join(' · ')">
       <template #aksi>
-        <button v-if="bisaVerifikasi" class="btn" type="button" :disabled="sudah || proses || !detail.totalKegiatan" @click="verif">
+        <button v-if="bisaVerifikasi" class="btn" type="button" :disabled="sudah || proses || !detail.totalKegiatan || blok.length > 0" :title="blok.length ? 'Selesaikan catatan dulu: ' + blok.join('; ') : ''" @click="verif">
           {{ sudah ? 'Sudah terverifikasi' : proses ? 'Memproses…' : 'Tandai terverifikasi' }}
         </button>
       </template>
       <div class="ket"><span>Total kegiatan</span><strong>{{ detail.totalKegiatan }}</strong></div>
       <div class="ket"><span>Total honor (bruto)</span><strong>{{ rupiah(detail.totalHonor) }}</strong></div>
+      <div class="ket"><span>Pajak (PPh)</span><strong>{{ detail.pajak == null ? 'Belum tersedia' : rupiah(detail.pajak) }}</strong></div>
+      <div class="ket"><span>Total honor (netto)</span><strong>{{ detail.netto == null ? 'Belum tersedia' : rupiah(detail.netto) }}</strong></div>
       <div class="ket"><span>Status</span><StatusBadge :status="detail.status" /></div>
     </ProfilHonorCard>
+    <p v-if="bisaVerifikasi && blok.length && !sudah" class="galat" role="alert">Verifikasi dikunci sampai catatan selesai: {{ blok.join('; ') }}.</p>
     <p v-if="galat" class="galat" role="alert">{{ galat }}</p>
 
     <section class="panel tabel">
       <div class="scroll-x">
         <table class="tbl tbl--line">
           <thead>
-            <tr><th>No</th><th>Judul</th><th>Jenis kegiatan</th><th>Kategori kegiatan</th><th>Program studi</th><th>Perguruan tinggi</th><th class="r">Mhs</th><th>Status BKD</th><th class="r">Honor bruto</th></tr>
+            <tr><th>No</th><th>Judul</th><th>Jenis kegiatan</th><th>Kategori kegiatan</th><th>Program studi</th><th>Perguruan tinggi</th><th class="r">Mhs</th><th>Status BKD</th><th class="r">Honor bruto</th><th class="r nominal">Honor netto</th></tr>
           </thead>
           <tbody>
             <tr v-for="k in detail.kegiatan" :key="k.no" class="klik" tabindex="0" :aria-label="`Lihat rincian: ${k.judul}`" @click="buka(k)" @keydown.enter="buka(k)">
@@ -107,19 +109,19 @@ const tutup = () => { terbuka.value = false }
               <td class="r">{{ k.jumlahMhs ?? '–' }}</td>
               <td><span v-if="k.statBkd" class="stat" :class="{ 'stat--lebih': k.statBkd === 'Beban lebih' }">{{ k.statBkd }}</span><span v-else class="kosong" title="Tidak ditemukan di BKD SISTER">–</span></td>
               <td class="r">{{ rupiah(k.honor) }}<br v-if="k.catatan" /><small v-if="k.catatan" class="cat">{{ k.catatan }}</small></td>
+              <td class="r nominal">{{ k.netto == null ? '–' : rupiah(k.netto) }}</td>
             </tr>
-            <tr v-if="!detail.kegiatan.length"><td colspan="9" class="kosong">Belum ada kegiatan pada periode ini.</td></tr>
+            <tr v-if="!detail.kegiatan.length"><td colspan="10" class="kosong">Belum ada kegiatan pada periode ini.</td></tr>
           </tbody>
           <tfoot>
-            <tr><td colspan="8"><strong>Total : {{ detail.totalKegiatan }} Kegiatan</strong></td><td class="r"><strong>{{ rupiah(detail.totalHonor) }}</strong></td></tr>
+            <tr><td colspan="8"><strong>Total : {{ detail.totalKegiatan }} Kegiatan</strong></td><td class="r"><strong>{{ rupiah(detail.totalHonor) }}</strong></td><td class="r nominal"><strong>{{ detail.netto == null ? '–' : rupiah(detail.netto) }}</strong></td></tr>
           </tfoot>
         </table>
       </div>
     </section>
     <DetailKegiatanDialog :buka="terbuka" :kegiatan="pilih" :nama="detail.nama" :periode="honorState.periode" @close="tutup" />
-    <p class="note">Periode {{ honorState.periode }} · honor bruto bertanda – belum dihitung dari tarif SBM. Status BKD – berarti kegiatan tidak ditemukan di BKD SISTER; "Beban lebih" = yang berhak honor menurut Kepdir 638/2026.</p>
+    <p class="note">Periode {{ honorState.periode }} · honor bruto bertanda – belum dihitung dari tarif SBM. Honor netto per kegiatan merupakan alokasi PPh total secara proporsional; tanda – berarti belum tersedia. Status BKD – berarti kegiatan tidak ditemukan di BKD SISTER; "Beban lebih" = yang berhak honor menurut Kepdir 638/2026.</p>
   </template>
-  <KoreksiDosenModal v-if="kor.dibuka.value" :key="kor.dibuka.value.n" :tampil="kor.tampil.value" :dosen-id="kor.dibuka.value.id" :nama="kor.dibuka.value.nama" @close="kor.tutup" @berubah="kor.setelah" />
 </template>
 
 <style scoped>
@@ -135,6 +137,7 @@ const tutup = () => { terbuka.value = false }
 .tbl tfoot td { border-top: 2px solid #000; }
 .np-tag { display: inline-block; font-size: 15px; border: 1px solid #a9bcb8; border-radius: 999px; padding: 3px 14px; background: #fff; white-space: nowrap; flex: none; }
 .r { text-align: right; }
+.nominal { white-space: nowrap; }
 .stat { display: inline-block; font-size: 15px; border: 1px solid #6b7a77; border-radius: 999px; padding: 2px 10px; background: #fff; color: #3f4c4a; white-space: nowrap; }
 .stat--lebih { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
 .kosong { text-align: center; color: #4a5755; }

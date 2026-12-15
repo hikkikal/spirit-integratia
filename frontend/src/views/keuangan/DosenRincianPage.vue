@@ -39,19 +39,24 @@ const pertemuanTo = (m) => ({ path: `${base}/data-honor/${props.id}/pertemuan`, 
 // Verifikasi dilakukan di halaman ini, bersama kartu total honor. Hanya Bidang Keuangan; backend memeriksa ulang.
 const bisaVerifikasi = computed(() => auth.user?.role === 'keuangan')
 const memverifikasi = ref(false)
+// Catatan yang memblokir (tombol dikunci) dan yang hanya memperingatkan (perlu alasan tertulis); server memeriksa ulang.
+const cek = computed(() => rincian.value?.ringkasan?.cekVerifikasi ?? { blok: [], peringatan: [] })
+const terkunciCatatan = computed(() => cek.value.blok.length > 0)
 async function verif() {
+  const dgCatatan = cek.value.peringatan.length > 0
   const ya = await tanya({
-    judul: 'Verifikasi honor dosen ini?',
+    judul: dgCatatan ? 'Verifikasi honor dengan catatan?' : 'Verifikasi honor dosen ini?',
     isi: `${dosen.value?.nama ?? 'Dosen ini'}: honor semester ini akan dikunci sebagai terverifikasi dan tidak ikut dihitung ulang oleh sinkronisasi.`,
-    peringatan: 'Verifikasi tidak dapat dibatalkan.',
+    peringatan: dgCatatan ? `Masih ada catatan: ${cek.value.peringatan.join('; ')}. Verifikasi tidak dapat dibatalkan.` : 'Verifikasi tidak dapat dibatalkan.',
     centang: ['Saya sudah memeriksa rincian honor, SKS, dan tarifnya.', 'Saya paham verifikasi ini final dan tidak bisa dibatalkan.'],
-    ya: 'Verifikasi honor',
+    alasan: dgCatatan ? 'Alasan angka ini diterima walau ada catatan' : '',
+    ya: dgCatatan ? 'Verifikasi dengan catatan' : 'Verifikasi honor',
   })
   if (!ya) return
   memverifikasi.value = true
   galat.value = ''
   try {
-    await tandaiTerverifikasi(props.id)
+    await tandaiTerverifikasi(props.id, dgCatatan ? ya : '')
     await muat()
   } catch (e) {
     galat.value = e.message
@@ -76,9 +81,10 @@ async function verif() {
     >
       <template #total-aksi>
         <StatusBadge :status="dosen.status" />
-        <button v-if="bisaVerifikasi && dosen.status !== 'terverifikasi'" class="btn" type="button" :disabled="memverifikasi" @click="verif">{{ memverifikasi ? 'Memverifikasi…' : 'Verifikasi honor' }}</button>
+        <button v-if="bisaVerifikasi && dosen.status !== 'terverifikasi'" class="btn" type="button" :disabled="memverifikasi || terkunciCatatan" :title="terkunciCatatan ? 'Selesaikan catatan dulu: ' + cek.blok.join('; ') : ''" @click="verif">{{ memverifikasi ? 'Memverifikasi…' : (cek.peringatan.length ? 'Verifikasi dengan catatan' : 'Verifikasi honor') }}</button>
       </template>
     </RincianPeriode>
+    <p v-if="bisaVerifikasi && terkunciCatatan && dosen.status !== 'terverifikasi'" class="galat" role="alert">Verifikasi dikunci sampai catatan selesai: {{ cek.blok.join('; ') }}.</p>
     <p v-if="galat" class="galat" role="alert">{{ galat }}</p>
   </template>
 </template>

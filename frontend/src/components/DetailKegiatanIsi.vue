@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { rupiah } from '../lib/format.js'
 
 // Isi rincian satu kegiatan non-pengajaran (mahasiswa, catatan, informasi, dosen pembimbing).
 // Dipakai popup Keuangan/Pimpinan/Admin dan panel samping role Dosen, supaya isinya selalu sama.
@@ -13,7 +14,8 @@ const info = computed(() => {
   const r = [['Lokasi', k.kampus], ['Program Studi', k.prodi], ['Semester', props.periode]]
   if (d) r.push(['Tanggal Mulai', d.tglMulai], ['Tanggal Selesai', d.tglSelesai], ['SK Penugasan', d.sk], ['Tanggal SK Penugasan', d.tglSk],
     ['Keterangan', d.keterangan], ['Kegiatan Komunal', d.komunal], ['Flagship', d.flagship])
-  r.push(['Status BKD', k.statBkd])
+  r.push(['Status BKD', k.statBkd], ['Honor bruto', k.honor == null ? '–' : rupiah(k.honor)],
+    ['Honor netto', k.netto == null ? '–' : rupiah(k.netto)])
   return r.map(([a, b]) => [a, b || '–'])
 })
 const inisial = (n) => (n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase()

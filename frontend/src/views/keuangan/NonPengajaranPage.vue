@@ -12,8 +12,6 @@ import { JENIS_KEGIATAN } from '../../data/nonpengajaran.js'
 import { rupiah } from '../../lib/format.js'
 import { useBase } from '../../lib/useBase.js'
 import { ingat } from '../../lib/ingat.js'
-import { useKoreksi } from '../../lib/useKoreksi.js'
-import KoreksiDosenModal from '../../components/KoreksiDosenModal.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import PeriodeSelect from '../../components/PeriodeSelect.vue'
 import ThUrut from '../../components/ThUrut.vue'
@@ -27,7 +25,7 @@ const router = useRouter()
 const cek = computed(() => String(route.query.cek || ''))
 const hapusCek = () => router.replace({ query: { ...route.query, cek: undefined } })
 const cari = ref('')
-const jenis = ref([]) // boleh pilih lebih dari satu; kosong = semua
+const jenis = ref([]) // boleh pilih lebih dari satu (dosen harus punya semuanya); kosong = semua
 const filterJurusan = ref(USE_MOCK ? 'Teknik Informatika dan Komputer' : '')
 ingat('np-daftar', { cari, jenis, filterJurusan })
 const semua = ref([]) // tanpa filter jenis/kata kunci, untuk pilihan jurusan
@@ -58,12 +56,12 @@ async function muatData() {
 }
 onMounted(muatData)
 watch(() => honorState.periode, muatData)
-const kor = useKoreksi(muatData)
 const { bisaHitung, menghitung, info: infoHitung, galat: galatHitung, rincian: rincianHitung, hitung } = useHitung(muatData)
 
 const jurusan = computed(() => [...new Set(semua.value.map((d) => d.jurusan).filter(Boolean))].sort())
 // Cari nama dosen dan pilihan jenis kegiatan (boleh banyak) dikerjakan di browser; periode diambil dari server.
-const cocokJenis = (d) => !jenis.value.length || d.jenis.some((j) => jenis.value.includes(j))
+// Pilihan lebih dari satu = dosen harus punya SEMUA jenis yang dipilih (bukan salah satu).
+const cocokJenis = (d) => !jenis.value.length || jenis.value.every((j) => d.jenis.includes(j))
 const ubahJenis = (j) => { jenis.value = jenis.value.includes(j) ? jenis.value.filter((x) => x !== j) : [...jenis.value, j] }
 const hasil = computed(() => baris.value.filter((d) => cocokJenis(d) && (!filterJurusan.value || d.jurusan === filterJurusan.value) && d.nama.toLowerCase().includes(cari.value.trim().toLowerCase()) && (!cek.value || d.flag?.includes(cek.value))))
 const tabel = useTabel(hasil, { nama: teks((d) => d.nama), honor: angka((d) => d.honor) }, 25, {
@@ -75,7 +73,11 @@ const ringkas = computed(() => ({
   kegiatan: hasil.value.reduce((a, d) => a + d.jumlahKegiatan, 0),
   menunggu: hasil.value.filter((d) => d.status !== 'terverifikasi').length,
 }))
-const tampil = (d) => ({ awal: d.jenis.slice(0, 2), sisa: Math.max(0, d.jenis.length - 2) })
+// Jenis yang sedang difilter ditampilkan lebih dulu pada baris dosen.
+const tampil = (d) => {
+  const urut = [...d.jenis].sort((a, b) => Number(jenis.value.includes(b)) - Number(jenis.value.includes(a)))
+  return { awal: urut.slice(0, 2), sisa: Math.max(0, urut.length - 2) }
+}
 </script>
 
 <template>
@@ -92,7 +94,7 @@ const tampil = (d) => ({ awal: d.jenis.slice(0, 2), sisa: Math.max(0, d.jenis.le
         </select>
       </label>
       <PeriodeSelect />
-      <button v-if="bisaHitung" class="btn" type="button" :disabled="menghitung" @click="hitung">{{ menghitung ? 'Menghitung…' : 'Hitung ulang' }}</button>
+      <button v-if="bisaHitung" class="btn" type="button" :disabled="menghitung" @click="hitung">{{ menghitung ? 'Memproses…' : 'Terapkan rekap Academia' }}</button>
     </div>
   </div>
   <HasilHitung :info="infoHitung" :galat="galatHitung" :rincian="rincianHitung" judul-rincian="Tarif belum ditemukan" />
@@ -130,7 +132,7 @@ const tampil = (d) => ({ awal: d.jenis.slice(0, 2), sisa: Math.max(0, d.jenis.le
             <td class="r">{{ rupiah(d.honor) }}</td>
             <td><span class="simpulan" :title="d.simpulan || ''">{{ d.simpulan || '–' }}</span></td>
             <td><StatusBadge :status="d.status" /></td>
-            <td class="aksi-sel" style="white-space:nowrap"><RouterLink :to="`${base}/non-pengajaran/${d.id}`" class="btn btn--ghost btn--sm">Detail</RouterLink> <button v-if="kor.bisa.value" type="button" class="btn btn--ghost btn--sm" @click="kor.buka(d.id, d.nama)">Koreksi</button></td>
+            <td class="aksi-sel" style="white-space:nowrap"><RouterLink :to="`${base}/non-pengajaran/${d.id}`" class="btn btn--ghost btn--sm">Detail</RouterLink></td>
           </tr>
           <tr v-if="muat"><td colspan="7" class="kosong">Memuat…</td></tr>
           <tr v-else-if="galat"><td colspan="7" class="kosong" role="alert">{{ galat }}</td></tr>
@@ -140,7 +142,6 @@ const tampil = (d) => ({ awal: d.jenis.slice(0, 2), sisa: Math.max(0, d.jenis.le
     </div>
     <Pager :tabel="tabel" />
   </section>
-  <KoreksiDosenModal v-if="kor.dibuka.value" :key="kor.dibuka.value.n" :tampil="kor.tampil.value" :dosen-id="kor.dibuka.value.id" :nama="kor.dibuka.value.nama" @close="kor.tutup" @berubah="kor.setelah" />
 </template>
 
 <style scoped>

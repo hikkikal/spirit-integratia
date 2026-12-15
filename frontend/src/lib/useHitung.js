@@ -15,7 +15,7 @@ export function useHitung(setelah) {
   const rincian = ref([])
   async function hitung() {
     if (menghitung.value) return
-    if (!(await tanya({ judul: `Hitung ulang honor periode ${honorState.periode}?`, isi: 'Ini menghitung honor pengajaran DAN non-pengajaran sekaligus.\nData yang sudah terverifikasi atau terkunci tidak diubah.', ya: 'Hitung ulang' }))) return
+    if (!(await tanya({ judul: `Terapkan rekap Academia periode ${honorState.periode}?`, isi: 'Honor pengajaran disalin dari rekap penghasilan Academia yang sudah tersimpan (tidak menarik API dan tidak dihitung ulang), dan honor non-pengajaran dihitung ulang dari data Admin dan SISTER.\nData yang sudah terverifikasi atau terkunci tidak diubah.', ya: 'Terapkan' }))) return
     menghitung.value = true
     info.value = ''
     galat.value = ''
@@ -24,12 +24,12 @@ export function useHitung(setelah) {
       const h = await hitungUlang(honorState.periode)
       const lewat = h.dilewati.terverifikasi + h.dilewati.terkunci + h.dilewati.disesuaikan
       const n = h.nonPengajaran
-      info.value = `Pengajaran: ${h.dihitung} dosen dihitung ulang${lewat ? `, ${lewat} dilewati (terverifikasi/terkunci/disesuaikan manual)` : ''}.`
+      info.value = `Pengajaran: ${h.dihitung} dosen diperbarui dari rekap${lewat ? `, ${lewat} dilewati (terverifikasi/terkunci/disesuaikan manual)` : ''}.`
         + (n ? ` Non-pengajaran: ${n.dihitung} kegiatan dihitung${n.dilewati ? `, ${n.dilewati} dilewati (dosen sudah terverifikasi)` : ''}${n.tanpaTarif ? `, ${n.tanpaTarif} belum punya tarif` : ''}.` : '')
       if (h.tanpaTarif?.length) { rincian.value = h.tanpaTarif; galat.value = `${h.tanpaTarif.length} kelas/kegiatan tidak dihitung karena tarif belum ditemukan.` }
       await setelah?.()
     } catch (e) {
-      galat.value = e.message || 'Gagal menghitung ulang.'
+      galat.value = e.message || 'Gagal menerapkan rekap.'
     }
     menghitung.value = false
   }

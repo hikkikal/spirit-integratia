@@ -2,6 +2,7 @@
 import { computed, ref, watch, onMounted } from 'vue'
 import { getProfilSaya, getRiwayat, getKelasSaya, honorDariRiwayat, TARIF_REGULER } from '../../services/data.js'
 import { rupiah } from '../../lib/format.js'
+import StatusBadge from '../../components/StatusBadge.vue'
 
 const profil = ref(null)
 const riwayat = ref([])
@@ -43,7 +44,10 @@ const sksKelas = computed(() => kelas.value.reduce((a, k) => a + k.sks, 0))
         <option v-for="r in riwayat" :key="r.periode">{{ r.periode }}</option>
       </select>
     </label>
-    <span v-if="data.status === 'terverifikasi'" class="badge-ok">Terverifikasi Keuangan</span>
+    <span class="status-honor">
+      <span class="status-honor__lbl">Status honor pengajaran</span>
+      <StatusBadge :status="data.status" />
+    </span>
   </div>
 
   <section class="grid cards">
@@ -92,6 +96,8 @@ const sksKelas = computed(() => kelas.value.reduce((a, k) => a + k.sks, 0))
 </template>
 
 <style scoped>
+.status-honor { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; }
+.status-honor__lbl { color: #3a4a47; }
 .bar { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
 .cards { grid-template-columns: repeat(4, 1fr); margin-bottom: 16px; }
 .block { margin-bottom: 16px; }

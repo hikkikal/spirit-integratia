@@ -58,8 +58,8 @@ export async function muatDaftar() {
   }
 }
 
-export async function tandaiTerverifikasi(id) {
-  if (!USE_MOCK) await verifikasi(id, honorState.periode)
+export async function tandaiTerverifikasi(id, alasan = '') {
+  if (!USE_MOCK) await verifikasi(id, honorState.periode, alasan)
   const d = honorState.dosen.find((x) => x.id === id)
   if (d) d.status = 'terverifikasi'
 }

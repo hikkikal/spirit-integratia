@@ -85,9 +85,9 @@ export async function getRincianDosen(id, periode) {
   }
 }
 
-export async function verifikasi(id, periode) {
+export async function verifikasi(id, periode, alasan = '') {
   if (USE_MOCK) return
-  await api(`/data-honor/${id}/verifikasi?periode=${encodeURIComponent(periode)}`, { method: 'POST' })
+  await api(`/data-honor/${id}/verifikasi?periode=${encodeURIComponent(periode)}`, { method: 'POST', ...(alasan ? { body: { alasan } } : {}) })
 }
 
 // Hitung ulang honor satu periode di server (peran keuangan). Yang sudah terverifikasi/terkunci dilewati.

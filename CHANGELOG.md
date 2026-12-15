@@ -2,6 +2,19 @@
 
 ## Riwayat Perubahan
 
+### [0.9.5] — Pencocokan Kelas, Filter, Laporan & Status Dosen (Tahap 12–14)
+- **Rincian per kelas lebih tahan data:** kelas dipasangkan ke kelompok rekap Academia juga lewat jenis kelas (Reguler -> R, Kerja Sama -> K-*) bila tarif Personalia kosong atau berbeda dari tarif rekap (tahap 12–13).
+- **Filter Non-Pengajaran:** memilih lebih dari satu jenis kegiatan menampilkan dosen yang punya semuanya (sebelumnya salah satu); jenis yang difilter tampil lebih dulu di baris dosen.
+- **Laporan dan ekspor:** kolom baru "Status struktural" (jabatan struktural yang masih berlaku) di tampilan, Excel, dan PDF; lebar kolom PDF disesuaikan.
+- **Dashboard Dosen:** status honor pengajaran selalu tampil (Menunggu Verifikasi atau Terverifikasi), tidak hanya setelah terverifikasi.
+
+### [0.9.4] — Aturan Verifikasi Berdasarkan Catatan (Tahap 11)
+- **Verifikasi mengikuti catatan:** catatan yang memengaruhi angka (tarif tidak ditemukan/sementara, golongan atau jabatan fungsional belum diketahui, non-pengajaran tanpa tarif/golongan/jumlah mahasiswa tidak lazim) MENGUNCI tombol verifikasi sampai data diperbaiki. Catatan selisih dengan Academia (kelas tidak bisa dirinci, rekap kurang dari distribusi SKS, minggu berkelas tidak ada di rekap) tidak mengunci, tetapi verifikasi butuh alasan tertulis yang dicatat di log. Catatan info (non-pengajaran "Lainnya") tidak memengaruhi. Server memeriksa ulang (HTTP 422).
+- Honor Rp0 dengan data dosen lengkap (jabatan fungsional, DS/DT) tetap bisa diverifikasi.
+- Catatan tingkat dosen baru dari penerapan rekap: jabatan fungsional belum diketahui, N minggu kelas tidak cocok, N minggu rekap kurang dari distribusi SKS, N minggu berkelas tidak ada di rekap.
+- Kategori "tugas tambahan belum dipetakan" dihapus (SKS wajib kini hanya dari Personalia).
+- Tombol "Hitung ulang" menjadi "Terapkan rekap Academia" (honor pengajaran disalin dari rekap tersimpan, non-pengajaran dihitung ulang).
+
 ### [0.9.3] — Rename Integrasia, Tombol Kembali Mengingat Keadaan & Ekspor Seragam (Tahap 8–10)
 **Ditambahkan & Diubah**
 - **Nama sistem menjadi Integrasia** (sebelumnya Integratia) di kode, dokumen, judul halaman, nama paket, kunci localStorage (`integrasia.user`, `integrasia.periode`), perintah artisan (`integrasia:atur-password`), dan nilai pengaturan `sumber_honor` (`integrasia`). Berkas `db/integratia_db.sql` menjadi `db/integrasia_db.sql`.

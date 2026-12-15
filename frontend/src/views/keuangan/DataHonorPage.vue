@@ -61,7 +61,7 @@ const tabel = useTabel(hasil, { nama: teks((d) => d.nama), sksLebih: angka((d) =
         </select>
       </label>
       <PeriodeSelect />
-      <button v-if="bisaHitung" class="btn" type="button" :disabled="menghitung" @click="hitung">{{ menghitung ? 'Menghitung…' : 'Hitung ulang' }}</button>
+      <button v-if="bisaHitung" class="btn" type="button" :disabled="menghitung" @click="hitung">{{ menghitung ? 'Memproses…' : 'Terapkan rekap Academia' }}</button>
     </div>
   </div>
   <HasilHitung :info="infoHitung" :galat="galatHitung" :rincian="rincianHitung" judul-rincian="Tarif belum ditemukan" />

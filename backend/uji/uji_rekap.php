@@ -47,11 +47,60 @@ $ok('rekap minggu 14/15/16 dipasangkan ke kalender 15/16/17 lewat tanggal', arra
 $ok('ada catatan penggeseran nomor', count($cm)===1 && str_contains($cm[0],'3 minggu'));
 [$pn,$cn]=R::petakanMinggu($rk,[]);
 $ok('tanpa kalender: nomor rekap dipakai apa adanya', array_keys($pn)===[14,15,16] && $cn===[]);
+// kasus S2: rekap menghitung kelas team teaching dgn SKS penuh (2), distribusi membaginya (1)
+$gr2=[$g('K-2',300000,2,2,0,0,0),$g('K-1',250000,4,4,0,0,0),$g('S2',220000,2,0,2,0,0),$g('R',160000,11,0,2,3,6)];
+$tm=fn($mk,$sks,$penuh,$tarif)=>['id'=>"i-$mk",'mk'=>$mk,'kelas'=>'1','jenis'=>'','ijk'=>'','sks'=>$sks,'penuh'=>$penuh,'tim'=>true,'tarif'=>$tarif,'ref'=>null];
+$k2=[$kl('A','1',2,300000),$kl('B','1',2,250000),$kl('C','1',2,250000),$tm('Komdat',1,2,220000),$kl('D','1',3,160000),$kl('E','1',2,160000),$kl('F','1',2,160000),$kl('G','1',2,160000),$kl('H','1',2,160000)];
+$p2=R::petakanKelas($gr2,$k2);
+$ok('team teaching S2 dihitung penuh: 9 kelas tertaut', $p2!==null && count($p2)===9);
+$s2=$p2? array_values(array_filter($p2,fn($x)=>$x['k']['mk']==='Komdat'))[0]:null;
+$ok('kelas S2: 2 SKS dgn 50% = 2', $s2!==null && $s2['k']['sks']==2 && $s2['s50']==2 && $s2['tarif']===220000);
+$ok('bruto = bruto rekap', $p2!==null && array_sum(array_column($p2,'bruto'))===(int)array_sum(array_column($gr2,'bruto')));
+$k3=$k2; $k3[3]['tim']=false;
+$ok('tanpa team teaching & SKS tak cocok -> null', R::petakanKelas($gr2,$k3)===null);
+// kasus nyata S2: tarif Personalia kelas Magister terbaca sebagai Reguler (160.000), padahal rekap menaruhnya di kelompok S2 (220.000)
+$k4=$k2; $k4[3]['tarif']=160000; $k4[3]['prodi']='Magister Terapan - Teknik Elektro';
+$p4=R::petakanKelas($gr2,$k4);
+$ok('tarif kelas Magister salah terbaca: tetap tertaut ke kelompok S2 lewat jumlah SKS', $p4!==null && count($p4)===9);
+$s4=$p4? array_values(array_filter($p4,fn($x)=>$x['k']['mk']==='Komdat'))[0]:null;
+$ok('kelas Magister: tarif 220.000, 2 SKS di 50%', $s4!==null && $s4['tarif']===220000 && $s4['s50']==2 && $s4['k']['sks']==2);
+$ok('bruto semua kelas = bruto rekap (kasus longgar)', $p4!==null && array_sum(array_column($p4,'bruto'))===(int)array_sum(array_column($gr2,'bruto')));
+$k5=$k4; foreach($k5 as $i=>$x){ if(in_array($x['mk'],['A','B','C','Komdat'],true)) $k5[$i]['tarif']=160000; }
+$ok('terlalu banyak kelas harus dipindah (>2) -> null', R::petakanKelas($gr2,$k5)===null);
+// dosen Non PNS tanpa jabatan fungsional: tarif semua kelas tidak diketahui (null), dipasangkan lewat jenis kelas + jumlah SKS
+$gn=[$g('K-1',250000,4,4,0,0,0),$g('R',130000,8,2,0,0,6)];
+$kn=[['id'=>'1','mk'=>'A','kelas'=>'1A','jenis'=>'Kerja Sama','ijk'=>'','sks'=>2,'tarif'=>null,'prodi'=>'D3'],
+     ['id'=>'2','mk'=>'B','kelas'=>'1B','jenis'=>'Kerja Sama','ijk'=>'','sks'=>2,'tarif'=>null,'prodi'=>'D3'],
+     ['id'=>'3','mk'=>'C','kelas'=>'2A','jenis'=>'Reguler','ijk'=>'','sks'=>2,'tarif'=>null,'prodi'=>'D3'],
+     ['id'=>'4','mk'=>'D','kelas'=>'2B','jenis'=>'Reguler','ijk'=>'','sks'=>3,'tarif'=>null,'prodi'=>'D3'],
+     ['id'=>'5','mk'=>'E','kelas'=>'3A','jenis'=>'Reguler','ijk'=>'','sks'=>3,'tarif'=>null,'prodi'=>'D3']];
+$pn=R::petakanKelas($gn,$kn);
+$ok('semua tarif kelas tidak diketahui: tetap tertaut lewat jenis kelas + SKS', $pn!==null && count($pn)===5);
+$kk=$pn? array_values(array_filter($pn,fn($x)=>$x['k']['mk']==='A'))[0]:null;
+$ok('kelas Kerja Sama masuk kelompok K-1 (tarif 250.000)', $kk!==null && $kk['tarif']===250000);
+$kr=$pn? array_values(array_filter($pn,fn($x)=>$x['k']['mk']==='D'))[0]:null;
+$ok('kelas Reguler masuk kelompok R (tarif 130.000)', $kr!==null && $kr['tarif']===130000);
+$kj=$kn; foreach($kj as $i=>$x){ $kj[$i]['jenis']=''; }
+$ok('jenis kelas tidak dikenal dan tarif tidak ada (>2 kelas ditebak) -> null', R::petakanKelas($gn,$kj)===null);
+// kasus nyata (Lektor Kepala): tarif Personalia tiap kelas berbeda dari tarif rekap, tiga kelas team teaching dihitung penuh oleh rekap
+$ga=[$g('K-1',250000,3,3,0,0,0),$g('R',100000,12,12,0,0,0)];
+$ka=[['id'=>'1','mk'=>'KPP','kelas'=>'8AJGU','jenis'=>'Reguler','ijk'=>'','sks'=>1.5,'penuh'=>3,'tim'=>true,'tarif'=>120000,'prodi'=>'Sarjana Terapan - Teknik Jalan - Kerjasama JGU'],
+     ['id'=>'2','mk'=>'MK3','kelas'=>'6C','jenis'=>'Reguler','ijk'=>'','sks'=>2,'tarif'=>120000,'prodi'=>'Sarjana Terapan - Teknik Gedung'],
+     ['id'=>'3','mk'=>'PTM','kelas'=>'4C','jenis'=>'Reguler','ijk'=>'','sks'=>2,'tarif'=>120000,'prodi'=>'Sarjana Terapan - Teknik Gedung'],
+     ['id'=>'4','mk'=>'KPP','kelas'=>'8A','jenis'=>'Reguler','ijk'=>'','sks'=>1.5,'penuh'=>3,'tim'=>true,'tarif'=>120000,'prodi'=>'Sarjana Terapan - Teknik Jalan'],
+     ['id'=>'5','mk'=>'KPP','kelas'=>'8B','jenis'=>'Reguler','ijk'=>'','sks'=>1.5,'penuh'=>3,'tim'=>true,'tarif'=>120000,'prodi'=>'Sarjana Terapan - Teknik Jalan'],
+     ['id'=>'6','mk'=>'MK3','kelas'=>'6B','jenis'=>'Reguler','ijk'=>'','sks'=>2,'tarif'=>120000,'prodi'=>'Sarjana Terapan - Teknik Gedung']];
+$pa=R::petakanKelas($ga,$ka);
+$ok('tarif Personalia beda dari rekap + 3 kelas team teaching penuh: 6 kelas tertaut', $pa!==null && count($pa)===6);
+$kj2=$pa? array_values(array_filter($pa,fn($x)=>$x['k']['kelas']==='8AJGU'))[0]:null;
+$ok('kelas Kerjasama JGU masuk K-1 dengan 3 SKS (penuh) dan tarif rekap 250.000', $kj2!==null && $kj2['tarif']===250000 && $kj2['k']['sks']==3);
+$ok('bruto semua kelas = bruto rekap (kasus Lektor Kepala)', $pa!==null && array_sum(array_column($pa,'bruto'))===(int)array_sum(array_column($ga,'bruto')));
 // tidak cocok -> null (jatuh ke tampilan per kelompok)
 $salah=$kelas; $salah[6]['sks']=3;
 $ok('SKS kelas tidak sama dgn rekap -> null', R::petakanKelas($rows,$salah)===null);
 $tanpa=$kelas; $tanpa[2]['tarif']=null;
-$ok('kelas tanpa tarif -> null', R::petakanKelas($rows,$tanpa)===null);
+$pt=R::petakanKelas($rows,$tanpa);
+$ok('satu kelas tanpa tarif tetap tertaut lewat jumlah SKS (cadangan)', $pt!==null && count($pt)===7 && array_sum(array_column($pt,'bruto'))===1110000);
 $ok('tarif kelas tidak ada di rekap -> null', R::petakanKelas($rows,array_map(fn($k)=>['tarif'=>$k['tarif']===120000?110000:$k['tarif']]+$k,$kelas))===null);
 $rows0=$rows; $rows0[]=['jenis'=>'X','tarif'=>110000,'sks'=>0,'s100'=>0,'s50'=>0,'s0'=>0,'wajib'=>0,'bruto'=>0,'pajak'=>0];
 $p0=R::petakanKelas($rows0,$kelas);

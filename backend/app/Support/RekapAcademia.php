@@ -191,25 +191,9 @@ final class RekapAcademia
             $gabung[$t]['jenis'] .= '/' . $g['jenis'];
         }
         $kelompok = array_values($gabung);
-        $per = [];
-        foreach ($kelas as $k) {
-            if (($k['tarif'] ?? null) === null) {
-                return null;   // tarif kelas tidak diketahui: tidak bisa ditautkan ke kelompok
-            }
-            $per[(int) $k['tarif']][] = $k;
-        }
-        foreach ($kelompok as $g) {
-            $jml = array_sum(array_map(fn ($k) => (float) $k['sks'], $per[(int) $g['tarif']] ?? []));
-            if (abs($jml - (float) $g['sks']) > 0.01) {
-                return null;
-            }
-        }
-        // setiap tarif kelas harus ada di rekap (kelas bertarif lain tidak bisa ditautkan)
-        $tarifRekap = array_map(fn ($g) => (int) $g['tarif'], $kelompok);
-        foreach (array_keys($per) as $t) {
-            if (! in_array($t, $tarifRekap, true)) {
-                return null;
-            }
+        $per = self::kelompokkanTarif($kelompok, $kelas) ?? self::kelompokkanLonggar($kelompok, $kelas);
+        if ($per === null) {
+            return null;
         }
         $baris = [];
         foreach ($kelompok as $g) {
@@ -258,6 +242,156 @@ final class RekapAcademia
         return $baris;
     }
 
+    private static function kelompokkanTarif(array $kelompok, array $kelas): ?array
+    {
+        $per = [];
+        foreach ($kelas as $k) {
+            if (($k['tarif'] ?? null) === null) {
+                return null;   // tarif kelas tidak diketahui: tidak bisa ditautkan ke kelompok
+            }
+            $per[(int) $k['tarif']][] = $k;
+        }
+        foreach ($kelompok as $g) {
+            $t = (int) $g['tarif'];
+            $jml = array_sum(array_map(fn ($k) => (float) $k['sks'], $per[$t] ?? []));
+            if (abs($jml - (float) $g['sks']) <= 0.01) {
+                continue;
+            }
+            // Rekap Academia kadang menghitung kelas team teaching dengan SKS penuh (bukan dibagi dosen), mis. kelas S2.
+            // Cari gabungan kelas team teaching yang bila dihitung penuh membuat jumlah SKS kelompok sama dengan rekap.
+            $tim = array_keys(array_filter($per[$t] ?? [], fn ($k) => ! empty($k['tim']) && (float) ($k['penuh'] ?? 0) > (float) $k['sks']));
+            $ketemu = null;
+            $n = count($tim);
+            if ($n > 0 && $n <= 8) {
+                for ($mask = 1; $mask < (1 << $n) && $ketemu === null; $mask++) {
+                    $tambah = 0.0;
+                    for ($i = 0; $i < $n; $i++) {
+                        if ($mask & (1 << $i)) {
+                            $k = $per[$t][$tim[$i]];
+                            $tambah += (float) $k['penuh'] - (float) $k['sks'];
+                        }
+                    }
+                    if (abs($jml + $tambah - (float) $g['sks']) <= 0.01) {
+                        $ketemu = $mask;
+                    }
+                }
+            }
+            if ($ketemu === null) {
+                return null;
+            }
+            for ($i = 0; $i < $n; $i++) {
+                if ($ketemu & (1 << $i)) {
+                    $per[$t][$tim[$i]]['sks'] = (float) $per[$t][$tim[$i]]['penuh'];
+                }
+            }
+        }
+        // setiap tarif kelas harus ada di rekap (kelas bertarif lain tidak bisa ditautkan)
+        $tarifRekap = array_map(fn ($g) => (int) $g['tarif'], $kelompok);
+        foreach (array_keys($per) as $t) {
+            if (! in_array($t, $tarifRekap, true)) {
+                return null;
+            }
+        }
+        return $per;
+    }
+
+    /**
+     * Cadangan bila tarif Personalia tiap kelas tidak bisa dipakai menautkan (mis. kelas S2 yang jenis kelasnya "Reguler" tetapi tarifnya S2):
+     * cari penempatan kelas ke kelompok rekap yang membuat jumlah SKS tiap kelompok persis sama dengan rekap.
+     * Kelas diutamakan di kelompok bertarif sama; kelas Magister/S2 diutamakan ke kelompok berkode S2; kelas team teaching boleh dihitung SKS penuh.
+     * Hasil ditolak bila lebih dari 2 kelas harus dipindah dari kelompok tarifnya, atau pencarian terlalu panjang.
+     */
+    /**
+     * Kelas "wajar" berada di kelompok rekap itu: tarif Personalia-nya sama dengan tarif kelompok, atau jenis kelasnya cocok dengan kode kelompok
+     * (Reguler -> R, Kerja Sama -> K-1/K-2). Jenis kelas dipakai juga bila tarif Personalia berbeda dari tarif rekap, karena Academia memakai tarifnya sendiri.
+     */
+    private static function alami(array $k, array $g): bool
+    {
+        if (($k['tarif'] ?? null) !== null && (int) $k['tarif'] === (int) $g['tarif']) {
+            return true;
+        }
+        $kode = trim((string) ($g['jenis'] ?? ''));
+        $jk = (string) ($k['jenis'] ?? '');
+        $kerja = (bool) preg_match('/kerja\s*sama/i', $jk) || (bool) preg_match('/kerja\s*sama/i', (string) ($k['prodi'] ?? ''));
+        if ($kerja) {
+            return (bool) preg_match('/^k/i', $kode);
+        }
+        if (preg_match('/reguler/i', $jk)) {
+            return (bool) preg_match('/^r/i', $kode);
+        }
+        return false;
+    }
+
+    private static function kelompokkanLonggar(array $kelompok, array $kelas): ?array
+    {
+        $g = array_values($kelompok);
+        $m = count($g);
+        $n = count($kelas);
+        if ($n === 0 || $m === 0 || $n > 14 || $m > 6) {
+            return null;
+        }
+        $sisa = array_map(fn ($x) => (float) $x['sks'], $g);
+        $s2 = array_map(fn ($x) => (bool) preg_match('/^s\s?-?2\b/i', (string) $x['jenis']), $g);
+        $urut = $kelas;
+        usort($urut, fn ($a, $b) => (float) $b['sks'] <=> (float) $a['sks']);
+        $biaya = function (array $k, int $j) use ($g, $s2): int {
+            $magister = (bool) preg_match('/magister|^s\s?2\b/i', (string) ($k['prodi'] ?? ''));
+            if ($s2[$j] || $magister) {
+                return $s2[$j] === $magister ? 0 : 5;
+            }
+            return self::alami($k, $g[$j]) ? 0 : 1;
+        };
+        $terbaik = null;
+        $skor = PHP_INT_MAX;
+        $simpul = 0;
+        $pilih = [];
+        $cari = function (int $i, int $cost) use (&$cari, &$terbaik, &$skor, &$simpul, &$pilih, &$sisa, $urut, $n, $m, $biaya): void {
+            if ($cost >= $skor || ++$simpul > 300000) {
+                return;
+            }
+            if ($i === $n) {
+                foreach ($sisa as $x) {
+                    if (abs($x) > 0.01) {
+                        return;
+                    }
+                }
+                $skor = $cost;
+                $terbaik = $pilih;
+                return;
+            }
+            $k = $urut[$i];
+            $opsi = [[(float) $k['sks'], 0]];
+            if (! empty($k['tim']) && (float) ($k['penuh'] ?? 0) > (float) $k['sks']) {
+                $opsi[] = [(float) $k['penuh'], 1];
+            }
+            for ($j = 0; $j < $m; $j++) {
+                foreach ($opsi as [$sks, $penaltiPenuh]) {
+                    if ($sisa[$j] + 0.01 < $sks) {
+                        continue;
+                    }
+                    $sisa[$j] -= $sks;
+                    $pilih[$i] = [$j, $sks];
+                    $cari($i + 1, $cost + $biaya($k, $j) + $penaltiPenuh);
+                    $sisa[$j] += $sks;
+                }
+            }
+        };
+        $cari(0, 0);
+        if ($terbaik === null) {
+            return null;
+        }
+        $pindah = 0;
+        $per = [];
+        foreach ($terbaik as $i => [$j, $sks]) {
+            $k = $urut[$i];
+            if (! self::alami($k, $g[$j])) {
+                $pindah++;
+            }
+            $per[(int) $g[$j]['tarif']][] = ['sks' => $sks] + $k;
+        }
+        return $pindah <= 2 ? $per : null;
+    }
+
     /** Kelas dosen pada satu minggu (bila ada) dan seluruh kelas semester, dari data Academia; tiap kelas diberi tarif Personalia pada tanggal itu. */
     private static function kelasKandidat(?array $data, int $no, string $tgl, ?array $jab, ?string $jabNama, ?array $gol, ?string $golKode, array $tarif): array
     {
@@ -279,7 +413,7 @@ final class RekapAcademia
                 $ijk = (string) (($k['id_jenis_kelas'] ?? '') !== '' ? $k['id_jenis_kelas'] : ($i['id_jenis_kelas'] ?? ''));
                 $t = $jabNama === null ? null : HonorMinggu::pilihTarif($tarif, $jab['nilai_id'] ?? null, $jabNama, $gol['nilai_id'] ?? null, $golKode, $ijk !== '' ? $ijk : null, $jenis !== '' ? $jenis : null, $tgl);
                 $hasil[($k['id_kelas'] ?? '') . '|' . ($k['mk'] ?? '') . '|' . ($k['kelas'] ?? '')] = ['id' => (string) ($k['id_kelas'] ?? ''), 'mk' => (string) ($k['mk'] ?? ''),
-                    'kelas' => (string) ($k['kelas'] ?? ''), 'jenis' => $jenis, 'ijk' => $ijk, 'sks' => $jml > 1 ? $sks / $jml : $sks, 'tarif' => $t === null ? null : $t['honor'], 'ref' => $t['id'] ?? null];
+                    'kelas' => (string) ($k['kelas'] ?? ''), 'prodi' => (string) ($i['prodi'] ?? $k['prodi'] ?? ''), 'jenis' => $jenis, 'ijk' => $ijk, 'sks' => $jml > 1 ? $sks / $jml : $sks, 'penuh' => $sks, 'tim' => $jml > 1, 'tarif' => $t === null ? null : $t['honor'], 'ref' => $t['id'] ?? null];
             }
             return array_values($hasil);
         };
@@ -331,6 +465,8 @@ final class RekapAcademia
             $tot = ['bruto' => 0, 'pajak' => 0, 'netto' => 0];
             $puncak = null;
             $wajibMaks = 0.0;
+            $nTdkCocok = 0;
+            $nKurang = 0;
             foreach ($minggu as $no => $b) {
                 [$r, $rows] = self::uraiMinggu($b);
                 // Tautkan ke kelas (distribusi SKS Academia + tarif Personalia). Gagal -> tetap tampil per kelompok tarif.
@@ -351,12 +487,14 @@ final class RekapAcademia
                 $selisihKet = '';
                 if ($petaKelas === null) {
                     $hasil['tanpa_kelas'] = ($hasil['tanpa_kelas'] ?? 0) + 1;
+                    $nTdkCocok++;
                     $sksDistribusi = array_sum(array_map(fn ($k) => (float) $k['sks'], $kandidatSemua ?? []));
                     $tanpaTarif = count(array_filter($kandidatSemua ?? [], fn ($k) => $k['tarif'] === null));
                     $fmt = fn ($v) => rtrim(rtrim(self::s($v), '0'), '.');
                     $selisihKet = ' (rekap ' . $fmt($r['sks']) . ' SKS, distribusi SKS Academia ' . $fmt($sksDistribusi) . ' SKS'
                         . ($tanpaTarif > 0 ? ', ' . $tanpaTarif . ' kelas tanpa tarif Personalia' : '') . ')';
                     if ($tanpaTarif === 0 && $sksDistribusi - (float) $r['sks'] > 0.01) {
+                        $nKurang++;
                         $selisihKet .= '; rekap Academia minggu ini ' . $fmt($sksDistribusi - (float) $r['sks']) . ' SKS lebih sedikit dari distribusi SKS, jadi selisihnya tidak ikut direkap Academia';
                     }
                 }
@@ -392,6 +530,25 @@ final class RekapAcademia
                 $hasil['minggu']++;
             }
             $hasil['dosen']++;
+            // Catatan tingkat dosen (dipakai dashboard dan aturan verifikasi): data yang belum lengkap dan selisih dengan Academia.
+            if (trim((string) $d->jabfung) === '') {
+                $catatan[] = 'jabatan fungsional belum diketahui';
+            }
+            $nHilang = 0;
+            foreach ($dataKelas['minggu'] ?? [] as $w) {
+                if (! empty($w['kelas']) && isset($w['no']) && ! isset($minggu[(int) $w['no']])) {
+                    $nHilang++;
+                }
+            }
+            if ($nTdkCocok > 0) {
+                $catatan[] = "$nTdkCocok minggu: kelas tidak cocok dengan rekap Academia";
+            }
+            if ($nKurang > 0) {
+                $catatan[] = "$nKurang minggu: rekap Academia lebih sedikit dari distribusi SKS";
+            }
+            if ($nHilang > 0) {
+                $catatan[] = "$nHilang minggu berkelas tidak ada di rekap Academia (honor Rp0)";
+            }
             $simpan = $baca(HitungHonor::SIMPAN, ['id' => $d->id_dosen, 'smt' => $idSmt, 'wajib' => self::s($wajibMaks), 'sumber' => 'academia',
                 'terlaksana' => self::s($puncak['sks']), 'lebih' => self::s($puncak['lebih']), 's100' => self::s($puncak['s100']), 's50' => self::s($puncak['s50']),
                 's0' => self::s($puncak['s0']), 'bruto' => $tot['bruto'], 'pajak' => $tot['pajak'], 'netto' => $tot['netto'],
